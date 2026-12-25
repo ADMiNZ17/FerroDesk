@@ -1,0 +1,83 @@
+{
+  "name": "ADMNZ SSM Automation UI System",
+  "defaultMode": "dark",
+  "themes": {
+    "dark": {
+      "bgCanvas": "#0B1120",
+      "bgSurface": "#111827",
+      "bgSurfaceElevated": "#1E293B",
+      "bgGlass": "rgba(17, 24, 39, 0.72)",
+      "borderSubtle": "rgba(148, 163, 184, 0.14)",
+      "borderActive": "rgba(56, 189, 248, 0.45)",
+      "textPrimary": "#F8FAFC",
+      "textSecondary": "#94A3B8",
+      "textMuted": "#64748B",
+      "accentPrimary": "#38BDF8",
+      "accentSecondary": "#818CF8",
+      "accentEmerald": "#34D399",
+      "accentAmber": "#FBBF24",
+      "accentRose": "#FB7185",
+      "auroraGradient": "linear-gradient(120deg, rgba(56,189,248,0.28), rgba(129,140,248,0.28), rgba(52,211,153,0.22))"
+    },
+    "light": {
+      "bgCanvas": "#F8FAFC",
+      "bgSurface": "#FFFFFF",
+      "bgSurfaceElevated": "#F1F5F9",
+      "bgGlass": "rgba(255, 255, 255, 0.82)",
+      "borderSubtle": "#CBD5E1",
+      "borderActive": "#0284C7",
+      "textPrimary": "#0F172A",
+      "textSecondary": "#334155",
+      "textMuted": "#64748B",
+      "accentPrimary": "#0284C7",
+      "accentSecondary": "#4F46E5",
+      "accentEmerald": "#059669",
+      "accentAmber": "#D97706",
+      "accentRose": "#E11D48",
+      "auroraGradient": "linear-gradient(120deg, rgba(2,132,199,0.16), rgba(79,70,229,0.16), rgba(5,150,105,0.14))"
+    }
+  },
+  "typography": {
+    "fontSans": "Inter, 'Segoe UI', system-ui, sans-serif",
+    "fontMono": "'JetBrains Mono', Consolas, monospace",
+    "tabularNums": true
+  },
+  "backgroundActivityAnimations": {
+    "gpuEfficiencyRules": [
+      "Animate ONLY GPU-composited properties (transform, opacity, filter sparingly).",
+      "Automatically set animation-play-state: paused and unmount blur layers when background_jobs queue is empty.",
+      "Honor prefers-reduced-motion media query."
+    ],
+    "states": {
+      "idle": {
+        "indicator": "Static Emerald Dot",
+        "label": "System Ready • NPU/iGPU Idle",
+        "cpuBudgetPct": "< 1%"
+      },
+      "aiRunningLocal": {
+        "effect": "Aurora Sweep + Soft Cyan/Emerald Glow",
+        "cssKeyframes": "aurora-shift 6s ease-in-out infinite",
+        "label": "AI Running (Ryzen iGPU / NPU)",
+        "color": "#34D399"
+      },
+      "aiRunningCloud": {
+        "effect": "Aurora Sweep + Indigo/Cyan Glow",
+        "cssKeyframes": "aurora-shift 5s ease-in-out infinite",
+        "label": "AI Deep Analysis (Cloud API)",
+        "color": "#818CF8"
+      },
+      "documentGenerating": {
+        "effect": "Dual-Ring Orbital Spinner + Border Shimmer",
+        "cssKeyframes": "spin 1.1s linear infinite",
+        "label": "Generating .xlsx & PDF...",
+        "color": "#38BDF8"
+      },
+      "databaseSyncOrBackup": {
+        "effect": "Glowing Pulse Halo",
+        "cssKeyframes": "glow-pulse 1.8s ease-in-out infinite",
+        "label": "Syncing Database / Backup...",
+        "color": "#FBBF24"
+      }
+    }
+  }
+}

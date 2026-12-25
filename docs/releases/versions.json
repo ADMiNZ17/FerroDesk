@@ -1,0 +1,29 @@
+[
+  {
+    "version": "0.1.0",
+    "date": "2026-12-24",
+    "edition": "AMD Hardware Edition",
+    "title": "FerroDesk v0.1.0 — AMD Hardware Edition (First Release)",
+    "stage": "First Release — AMD Lemonade / Ryzen AI (--features ai-lemonade); CUDA, OpenVINO & v1.0.0 online merge upcoming",
+    "release_url": "https://github.com/ADMiNZ17/FerroDesk/releases/tag/v0.1.0",
+    "features": "ai-lemonade",
+    "frameworks": [
+      "First public release binary built for AMD hardware (--no-default-features --features ai-lemonade): AMD Lemonade / Ryzen AI (Radeon iGPU + XDNA 1 NPU via VitisAI EP)",
+      "Live Windows Hardware Check (CPU, GPU/VRAM, NPU, RAM & installed runtimes)",
+      "Modular pluggable AiBackendAdapter architecture with upcoming NVIDIA CUDA (ai-cuda), Intel OpenVINO (ai-openvino) & v1.0.0 unified online resource manifest",
+      "Ethical Windows Setup.exe (Admin UAC, custom Templates folder + narrow ACL grant) and two-mode Uninstall.exe (Delete App Only vs Wipe All with 1-click ZIP backup)"
+    ],
+    "ui_ux": [
+      "Startup Splash / Loading Screen with live initialization stages",
+      "4-Step First-Timer Company Setup & optional Logo entrance wizard with Restore Existing Backup support",
+      "Hybrid XLSX Studio (in-app multi-sheet grid editor + one-click Open in Excel/LibreOffice + Reload & Sync)",
+      "Curved glossy glass shell with live City Window Scenery, 5 symmetrical ceiling studio downlights & Blender cloth curtains",
+      "In-app What's New & systematic v[Framework].[MajorUI].[FixQoS] version viewer"
+    ],
+    "fixes_qos": [
+      "Event-driven calm-weather canvas idle pause (eliminates ~40% idle GPU load behind frosted glass)",
+      "Clean Non-IT Mode hiding kernel/timing telemetry when Developer Mode is OFF",
+      "Zero-flicker real-time curtain frame scrubbing and 10s Auto-Send edit-cancel fix"
+    ]
+  }
+]

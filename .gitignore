@@ -1,0 +1,60 @@
+# Environment & secrets
+**/.env
+**/.env.*
+!**/.env.example
+
+# Rendered MCP bridge files (NEVER commit to Git)
+laptop-mcp-bridge/
+
+# Live databases & user workspace data (NEVER commit to Git)
+Database/*.db
+Database/*.db-wal
+Database/*.db-shm
+Database/*.sqlite*
+Database/backups/
+Database/receipts/
+Database/chat_logs/
+Database/branding/
+Workspace/
+Exports/
+
+# Legacy personal templates (never commit)
+Templete/ADMNZ_*.xlsx
+
+# Generated business filing outputs
+Invoice/
+Quatation/
+Quotations/
+Local Order/
+Service Order/
+*.pdf
+
+# Build artifacts, dependencies, models, and caches
+**/node_modules/
+**/target/
+**/dist/
+**/.venv/
+**/__pycache__/
+Automation/npu_worker/models/
+Automation/npu_worker/vaip_cache*/
+Automation/voice_worker/
+Automation/downloads/
+Automation/public/scenes/layers/
+*.onnx
+*.gguf
+*.bin
+*.safetensors
+
+# Logs, temp files, and compiled binaries (publish installers via GitHub Releases)
+*.log
+*.tmp
+*.bak
+*.msi
+*.exe
+
+# IDE & OS metadata
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

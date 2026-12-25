@@ -1,0 +1,222 @@
+{
+  "version": "1.0",
+  "updated": "2026-12-21",
+  "description": "Verified browser-free APIs, RSS feeds, and Gemini Search Grounding templates for Malaysia everyday & SME queries.",
+  "tools": [
+    {
+      "name": "metmalaysia_weather_forecast",
+      "category": "weather_public",
+      "method": "REST_API",
+      "endpoint_url": "https://api.data.gov.my/weather/forecast/",
+      "auth_required": false,
+      "sample_query": "GET https://api.data.gov.my/weather/forecast/?icontains=Shah%20Alam@location__location_name&limit=3 (live alerts: GET https://api.data.gov.my/weather/warning?limit=5)",
+      "fields_returned": [
+        "location.location_id",
+        "location.location_name",
+        "date",
+        "morning_forecast",
+        "afternoon_forecast",
+        "night_forecast",
+        "summary_forecast",
+        "min_temp",
+        "max_temp"
+      ],
+      "rate_limit_note": "4 requests/minute per IP (HTTP 429 if exceeded); CC BY 4.0; cache per location >= 15 min.",
+      "reliability_rating": "HIGH"
+    },
+    {
+      "name": "open_meteo_weather_and_air_quality",
+      "category": "weather_public",
+      "method": "REST_API",
+      "endpoint_url": "https://api.open-meteo.com/v1/forecast",
+      "auth_required": false,
+      "sample_query": "GET https://api.open-meteo.com/v1/forecast?latitude=3.0733&longitude=101.5185&current=temperature_2m,relative_humidity_2m,precipitation&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=Asia/Kuala_Lumpur (air quality: https://air-quality-api.open-meteo.com/v1/air-quality?latitude=1.8681&longitude=103.1124&hourly=pm2_5,pm10,us_aqi&timezone=Asia/Kuala_Lumpur)",
+      "fields_returned": [
+        "timezone",
+        "current.time",
+        "current.temperature_2m",
+        "current.relative_humidity_2m",
+        "current.precipitation",
+        "daily.temperature_2m_max",
+        "daily.temperature_2m_min",
+        "daily.sunrise",
+        "daily.sunset",
+        "hourly.pm2_5",
+        "hourly.pm10",
+        "hourly.us_aqi"
+      ],
+      "rate_limit_note": "Free non-commercial use without API key: up to 10,000 req/day, 5,000/hr, 600/min.",
+      "reliability_rating": "VERY_HIGH"
+    },
+    {
+      "name": "jakim_esolat_prayer_times",
+      "category": "weather_public",
+      "method": "REST_API",
+      "endpoint_url": "https://www.e-solat.gov.my/index.php?r=esolatApi/TakwimSolat",
+      "auth_required": false,
+      "sample_query": "POST https://www.e-solat.gov.my/index.php?r=esolatApi/TakwimSolat (form body: zone=SGR01&period=today for Shah Alam, or zone=JHR04&period=today for Parit Raja/Batu Pahat)",
+      "fields_returned": [
+        "status",
+        "serverTime",
+        "zone",
+        "bearing",
+        "prayerTime[].hijri",
+        "prayerTime[].date",
+        "prayerTime[].day",
+        "prayerTime[].imsak",
+        "prayerTime[].fajr",
+        "prayerTime[].syuruk",
+        "prayerTime[].dhuhr",
+        "prayerTime[].asr",
+        "prayerTime[].maghrib",
+        "prayerTime[].isha"
+      ],
+      "rate_limit_note": "No published strict rate limit; server-side fetch recommended (CORS restricted) and cache daily/monthly.",
+      "reliability_rating": "MEDIUM_HIGH"
+    },
+    {
+      "name": "bnm_exchange_rates_and_gold",
+      "category": "market_finance",
+      "method": "REST_API",
+      "endpoint_url": "https://api.bnm.gov.my/public/exchange-rate",
+      "auth_required": false,
+      "sample_query": "GET https://api.bnm.gov.my/public/exchange-rate (Header: Accept: application/vnd.BNM.API.v1+json) | Gold: GET https://api.bnm.gov.my/public/kijang-emas",
+      "fields_returned": [
+        "data[].currency_code",
+        "data[].unit",
+        "data[].rate.buying_rate",
+        "data[].rate.selling_rate",
+        "data[].rate.middle_rate",
+        "data[].effective_date",
+        "meta.last_updated"
+      ],
+      "rate_limit_note": "Subject to fair-use/WAF throttling; cache locally (updated once per trading day around midday).",
+      "reliability_rating": "HIGH"
+    },
+    {
+      "name": "frankfurter_forex_v2",
+      "category": "market_finance",
+      "method": "REST_API",
+      "endpoint_url": "https://api.frankfurter.dev/v2/rates",
+      "auth_required": false,
+      "sample_query": "GET https://api.frankfurter.dev/v2/rates?base=USD&quotes=MYR,SGD",
+      "fields_returned": [
+        "date",
+        "base",
+        "quote",
+        "rate"
+      ],
+      "rate_limit_note": "Open-source fair-use policy; updates once per working day ~16:00 CET; cache daily.",
+      "reliability_rating": "HIGH"
+    },
+    {
+      "name": "data_gov_my_fuel_prices",
+      "category": "market_finance",
+      "method": "REST_API",
+      "endpoint_url": "https://api.data.gov.my/data-catalogue",
+      "auth_required": false,
+      "sample_query": "GET https://api.data.gov.my/data-catalogue?id=fuelprice&limit=3",
+      "fields_returned": [
+        "date",
+        "ron95",
+        "ron97",
+        "diesel",
+        "diesel_eastmsia",
+        "ron95_budi95",
+        "ron95_skps"
+      ],
+      "rate_limit_note": "Strict 4 requests/minute per IP (HTTP 429 if exceeded). Cache weekly.",
+      "reliability_rating": "HIGH"
+    },
+    {
+      "name": "jpj_open_data_registrations",
+      "category": "automotive",
+      "method": "REST_API",
+      "endpoint_url": "https://api.data.gov.my/data-catalogue",
+      "auth_required": false,
+      "sample_query": "GET https://api.data.gov.my/data-catalogue?id=registrations_type_fuel&limit=10",
+      "fields_returned": [
+        "date",
+        "type",
+        "fuel",
+        "registrations"
+      ],
+      "rate_limit_note": "Strict 4 requests/minute per IP; bulk Parquet/CSV available under registration_transactions_car on storage.data.gov.my.",
+      "reliability_rating": "HIGH"
+    },
+    {
+      "name": "paultan_automotive_news_rss",
+      "category": "automotive",
+      "method": "RSS",
+      "endpoint_url": "https://paultan.org/feed/",
+      "auth_required": false,
+      "sample_query": "GET https://paultan.org/feed/",
+      "fields_returned": [
+        "title",
+        "link",
+        "pubDate",
+        "description",
+        "category"
+      ],
+      "rate_limit_note": "Public WordPress RSS feed; cache hourly to be polite.",
+      "reliability_rating": "HIGH"
+    },
+    {
+      "name": "my_car_market_value_and_specs_grounding",
+      "category": "automotive",
+      "method": "SEARCH_GROUNDING",
+      "endpoint_url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+      "auth_required": true,
+      "sample_query": "site:carlist.my OR site:mudah.my OR site:carbase.my \"2021 Perodua Myvi 1.5 AV\" Malaysia price RM specs roadtax",
+      "fields_returned": [
+        "candidates[].content.parts[].text",
+        "groundingMetadata"
+      ],
+      "rate_limit_note": "Requires Gemini API key with google_search tool enabled; no scraping or CAPTCHA bypass.",
+      "reliability_rating": "MEDIUM_HIGH"
+    },
+    {
+      "name": "data_gov_my_open_catalogue",
+      "category": "business_compliance",
+      "method": "REST_API",
+      "endpoint_url": "https://api.data.gov.my/data-catalogue",
+      "auth_required": false,
+      "sample_query": "GET https://api.data.gov.my/data-catalogue?id=cpi_headline&limit=5",
+      "fields_returned": [
+        "date",
+        "overall",
+        "division"
+      ],
+      "rate_limit_note": "Strict 4 requests/minute per IP. Also supports gdp_qtr_real, fuelprice, exchangerates_daily_1200.",
+      "reliability_rating": "HIGH"
+    },
+    {
+      "name": "lhdn_myinvois_api",
+      "category": "business_compliance",
+      "method": "REST_API",
+      "endpoint_url": "https://api.myinvois.hasil.gov.my/api/v1.0/taxpayers/TIN/{tin}",
+      "auth_required": true,
+      "sample_query": "POST https://api.myinvois.hasil.gov.my/connect/token (OAuth2 client_credentials, scope=InvoicingAPI) -> GET /api/v1.0/taxpayers/TIN/{tin}?idType=BRN&idValue=202003012345 (Sandbox: https://preprod-api.myinvois.hasil.gov.my | Docs: https://sdk.myinvois.hasil.gov.my)",
+      "fields_returned": [
+        "tin",
+        "taxpayerName"
+      ],
+      "rate_limit_note": "Official LHDN OAuth2 taxpayer API; rate-limited per client credentials.",
+      "reliability_rating": "HIGH"
+    },
+    {
+      "name": "gemini_my_sme_compliance_grounding",
+      "category": "business_compliance",
+      "method": "SEARCH_GROUNDING",
+      "endpoint_url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+      "auth_required": true,
+      "sample_query": "Check latest official Malaysia updates from hasil.gov.my, ssm.com.my, smecorp.gov.my, bsn.com.my, mdi.gov.my on: <user_question>",
+      "fields_returned": [
+        "candidates[].content.parts[].text",
+        "groundingMetadata"
+      ],
+      "rate_limit_note": "Use x-goog-api-key header with tools: [{ google_search: {} }]; omit responseMimeType=application/json when google_search is enabled.",
+      "reliability_rating": "HIGH"
+    }
+  ]
+}

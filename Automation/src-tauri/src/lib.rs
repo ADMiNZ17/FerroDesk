@@ -1,0 +1,83 @@
+mod ai;
+mod ai_backends;
+mod chatbot;
+mod commands;
+mod company;
+mod db;
+mod excel;
+mod hardware;
+mod npu;
+mod phase3;
+mod workspace;
+mod xlsx_studio;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|_app| {
+            let ssm_root = workspace::resolve_ssm_root();
+            let _ = workspace::ensure_workspace_dirs(&ssm_root);
+            db::init_database(&ssm_root)?;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_workspace_status,
+            commands::get_dashboard_snapshot,
+            commands::simulate_background_job,
+            commands::create_contact,
+            commands::update_contact,
+            commands::delete_contact,
+            commands::get_next_doc_no,
+            commands::check_doc_no_availability,
+            commands::get_document_detail,
+            commands::create_filing,
+            commands::update_document_status,
+            commands::discard_draft_document,
+            commands::sync_workspace_database,
+            commands::export_document_pdf,
+            commands::open_workspace_file,
+            commands::create_cashflow_entry,
+            commands::attach_cashflow_receipt,
+            commands::toggle_cashflow_reconciled,
+            commands::delete_cashflow_entry,
+            commands::create_fixed_asset,
+            commands::dispose_fixed_asset,
+            commands::delete_fixed_asset,
+            commands::update_tcc_checklist_status,
+            commands::export_tcc_tax_pack,
+            commands::get_ai_settings,
+            commands::save_ai_settings,
+            commands::probe_lemonade_server,
+            commands::list_lemonade_models,
+            commands::pull_lemonade_model,
+            commands::delete_lemonade_model,
+            commands::get_npu_status,
+            commands::test_npu_benchmark,
+            commands::suggest_cashflow_category,
+            commands::get_chat_history,
+            commands::send_chat_prompt,
+            commands::archive_and_reset_chat,
+            commands::clear_chat_history,
+            commands::list_chat_log_archives,
+            commands::get_bootstrap_status,
+            commands::set_workspace_root,
+            commands::restore_existing_workspace,
+            commands::detect_system_hardware,
+            commands::detect_hardware_summary,
+            commands::get_compiled_ai_frameworks,
+            commands::probe_ai_framework,
+            commands::get_company_profile,
+            commands::save_company_setup,
+            commands::upload_company_logo,
+            commands::remove_company_logo,
+            commands::get_company_logo_data_url,
+            commands::list_xlsx_files,
+            commands::read_xlsx_workbook,
+            commands::save_xlsx_edits,
+            commands::create_xlsx_file,
+            commands::import_xlsx_file,
+            commands::sync_xlsx_to_database
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running FerroDesk");
+}

@@ -1,0 +1,31 @@
+[package]
+name = "ferrodesk"
+version = "0.1.0"
+description = "FerroDesk — Business Automation Suite"
+authors = ["ADMNZ"]
+edition = "2021"
+
+[lib]
+name = "ferrodesk_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+default = ["ai-all"]
+ai-all = ["ai-lemonade", "ai-cuda", "ai-openvino"]
+ai-lemonade = []
+ai-cuda = []
+ai-openvino = []
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+tokio = { version = "1", features = ["time"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls"] }
+base64 = "0.22"

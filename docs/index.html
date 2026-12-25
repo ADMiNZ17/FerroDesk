@@ -1,0 +1,932 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="FerroDesk — Local-first Rust, Tauri v2 & React 19 Business Automation Suite with modular Edge AI (AMD Lemonade, NVIDIA CUDA, Intel OpenVINO), Hybrid XLSX Studio, and Malaysia LHDN TCC readiness."
+    />
+    <title>FerroDesk — Business Automation Suite (v0.1.0 AMD Edition)</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!-- Subtle static ambient backdrop (respects prefers-reduced-motion) -->
+    <div class="ambient-bg" aria-hidden="true">
+      <div class="ambient-orb ambient-orb-1"></div>
+      <div class="ambient-orb ambient-orb-2"></div>
+    </div>
+
+    <!-- Top Glass Navigation -->
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="#top" class="brand" aria-label="FerroDesk Home">
+          <span class="brand-badge">FD</span>
+          <span class="brand-text">
+            <strong>FerroDesk</strong>
+            <small>Business Automation Suite</small>
+          </span>
+        </a>
+
+        <nav class="main-nav" aria-label="Primary">
+          <a href="#download">Download</a>
+          <a href="#whats-new">What&apos;s New</a>
+          <a href="#source-explorer">Source Explorer</a>
+          <a href="#guide">README &amp; Guide</a>
+        </nav>
+
+        <div class="header-actions">
+          <button
+            id="theme-toggle"
+            type="button"
+            class="btn btn-ghost btn-sm"
+            aria-label="Toggle Dark or Light theme"
+            title="Switch Dark / Light theme"
+          >
+            <span id="theme-icon" aria-hidden="true">☀</span>
+            <span id="theme-label">Light</span>
+          </button>
+          <a
+            href="https://github.com/ADMiNZ17/FerroDesk"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-ghost btn-sm"
+          >
+            GitHub
+          </a>
+          <a
+            href="https://github.com/ADMiNZ17/FerroDesk/releases/tag/v0.1.0"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-primary btn-sm"
+          >
+            Download v0.1.0
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- ================= SECTION A: HERO & AMD RELEASE DOWNLOAD ================= -->
+      <section id="download" class="hero-section">
+        <div class="container">
+          <div class="hero-grid">
+            <div class="hero-copy">
+              <div class="eyebrow-row">
+                <span class="pill pill-live">
+                  <span class="dot dot-emerald"></span>
+                  v0.1.0 Live • AMD Hardware Edition
+                </span>
+                <span class="pill pill-subtle">Rust + Tauri v2 + React 19</span>
+                <span class="pill pill-subtle">100% Local SQLite WAL</span>
+              </div>
+
+              <h1 class="hero-title">
+                Local-First Business Automation,
+                <span class="text-gradient">Pure-Rust OOXML</span> &amp;
+                Modular Edge AI.
+              </h1>
+
+              <p class="hero-subtitle">
+                FerroDesk replaces fragmented spreadsheets and monthly cloud
+                subscriptions with an offline-first Windows desktop suite:
+                Quotations, Invoices, Local &amp; Service Orders, Hybrid XLSX
+                Studio, deterministic sen-precision Cashflow, and Malaysia LHDN
+                TCC readiness — engineered for hardware-aware Edge AI.
+              </p>
+
+              <div class="hero-cta-row">
+                <a
+                  href="https://github.com/ADMiNZ17/FerroDesk/releases/tag/v0.1.0"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-primary btn-lg"
+                >
+                  <span aria-hidden="true">⬇</span>
+                  Download FerroDesk v0.1.0 (AMD Edition)
+                </a>
+                <a href="#source-explorer" class="btn btn-secondary btn-lg">
+                  Explore &amp; Edit Source
+                </a>
+                <a
+                  href="https://github.com/ADMiNZ17/FerroDesk/releases"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-ghost btn-lg"
+                >
+                  All Releases &rarr;
+                </a>
+              </div>
+
+              <!-- Quick Copy Build Command -->
+              <div class="command-strip">
+                <div class="command-strip-meta">
+                  <span class="mono-tag">AMD-Only Release Build</span>
+                  <span class="muted-note">
+                    Excludes CUDA &amp; OpenVINO via Cargo feature isolation
+                  </span>
+                </div>
+                <div class="command-box">
+                  <code id="hero-cmd"
+                    >npx tauri build --bundles nsis -- --no-default-features --features ai-lemonade</code
+                  >
+                  <button
+                    type="button"
+                    class="copy-btn"
+                    data-copy-target="hero-cmd"
+                  >
+                    Copy
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Card: Hardware Compatibility Matrix -->
+            <aside class="glass-card hw-card" aria-label="Hardware Compatibility">
+              <div class="card-header-row">
+                <div>
+                  <p class="card-kicker">Modular AI Runtime Matrix</p>
+                  <h2 class="card-title">Hardware Compatibility</h2>
+                </div>
+                <span class="mono-badge">v0.1.0</span>
+              </div>
+
+              <div class="hw-list">
+                <div class="hw-item hw-item-live">
+                  <div class="hw-item-top">
+                    <strong>AMD Ryzen iGPU / Lemonade</strong>
+                    <span class="status-badge status-live">Live v0.1.0</span>
+                  </div>
+                  <p>
+                    Vulkan / ROCm local LLM inference via Lemonade Server
+                    (<code>--features ai-lemonade</code>).
+                  </p>
+                </div>
+
+                <div class="hw-item hw-item-live">
+                  <div class="hw-item-top">
+                    <strong>AMD Ryzen AI XDNA NPU</strong>
+                    <span class="status-badge status-live">Live v0.1.0</span>
+                  </div>
+                  <p>
+                    INT8 ONNX Runtime / VitisAI EP semantic classification &amp;
+                    instant zero-GPU business intent routing.
+                  </p>
+                </div>
+
+                <div class="hw-item hw-item-upcoming">
+                  <div class="hw-item-top">
+                    <strong>NVIDIA CUDA</strong>
+                    <span class="status-badge status-upcoming">Upcoming</span>
+                  </div>
+                  <p>
+                    Feature-flagged adapter (<code>--features ai-cuda</code>) for
+                    dedicated RTX / GTX VRAM acceleration.
+                  </p>
+                </div>
+
+                <div class="hw-item hw-item-upcoming">
+                  <div class="hw-item-top">
+                    <strong>Intel OpenVINO</strong>
+                    <span class="status-badge status-upcoming">Upcoming</span>
+                  </div>
+                  <p>
+                    Feature-flagged adapter (<code>--features ai-openvino</code>)
+                    for Core Ultra NPU, Arc &amp; Iris Xe.
+                  </p>
+                </div>
+              </div>
+
+              <div class="hw-footer">
+                <span class="dot dot-emerald"></span>
+                <span>
+                  No local GPU? <strong>Cloud-Only mode</strong> works on any
+                  Windows 10/11 PC with zero VRAM.
+                </span>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= SECTION B: MULTI-VERSION & WHAT'S NEW HUB ================= -->
+      <section id="whats-new" class="content-section">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <p class="section-kicker">Release Intelligence</p>
+              <h2 class="section-title">Multi-Version &amp; What&apos;s New Hub</h2>
+              <p class="section-desc">
+                FerroDesk follows a systematic 3-digit versioning contract so
+                business owners and engineers immediately know what changed.
+              </p>
+            </div>
+            <a
+              href="https://github.com/ADMiNZ17/FerroDesk/blob/main/CHANGELOG.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-ghost btn-sm"
+            >
+              View CHANGELOG.md &rarr;
+            </a>
+          </div>
+
+          <!-- Systematic v[Framework].[MajorUI].[FixQoS] Legend -->
+          <div class="glass-card scheme-card">
+            <div class="scheme-formula-row">
+              <span class="mono-formula">v[Framework].[MajorUI].[FixQoS]</span>
+              <span id="versions-source-status" class="muted-note">
+                Loading release feed...
+              </span>
+            </div>
+            <div class="scheme-digits">
+              <div class="scheme-digit digit-fw">
+                <span class="digit-tag">1st Digit • MAJOR</span>
+                <strong>Frameworks / Integrations</strong>
+                <p>
+                  AI hardware backends (Lemonade, CUDA, OpenVINO), online
+                  resource manifest, and core platform integrations.
+                </p>
+              </div>
+              <div class="scheme-digit digit-ui">
+                <span class="digit-tag">2nd Digit • MINOR</span>
+                <strong>Major UI / UX Changes</strong>
+                <p>
+                  New studios, setup wizards, dashboards, layouts, and
+                  productivity workflows.
+                </p>
+              </div>
+              <div class="scheme-digit digit-qos">
+                <span class="digit-tag">3rd Digit • PATCH</span>
+                <strong>Minor Bug Fixes &amp; QoS</strong>
+                <p>
+                  GPU/CPU idle power savings, stability fixes, Non-IT polish,
+                  and data integrity hardening.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Filter Pills -->
+          <div class="filter-bar" role="tablist" aria-label="Filter release items">
+            <button
+              type="button"
+              class="filter-pill is-active"
+              data-version-filter="all"
+              role="tab"
+              aria-selected="true"
+            >
+              All <span class="pill-count" data-count="all">0</span>
+            </button>
+            <button
+              type="button"
+              class="filter-pill"
+              data-version-filter="frameworks"
+              role="tab"
+              aria-selected="false"
+            >
+              Frameworks <span class="pill-count" data-count="frameworks">0</span>
+            </button>
+            <button
+              type="button"
+              class="filter-pill"
+              data-version-filter="ui_ux"
+              role="tab"
+              aria-selected="false"
+            >
+              UI &amp; UX <span class="pill-count" data-count="ui_ux">0</span>
+            </button>
+            <button
+              type="button"
+              class="filter-pill"
+              data-version-filter="fixes_qos"
+              role="tab"
+              aria-selected="false"
+            >
+              QoS &amp; Fixes <span class="pill-count" data-count="fixes_qos">0</span>
+            </button>
+          </div>
+
+          <!-- Dynamic Live Release Feed Container -->
+          <div id="release-cards" class="release-stack"></div>
+
+          <!-- Hardware Edition & v1.0.0 Roadmap Track Cards -->
+          <div class="roadmap-grid" aria-label="Upcoming Edition Roadmap">
+            <article class="glass-card roadmap-card">
+              <div class="card-header-row">
+                <span class="status-badge status-upcoming">Upcoming Track</span>
+                <span class="mono-badge">CUDA Edition</span>
+              </div>
+              <h3>NVIDIA CUDA Hardware Build</h3>
+              <p>
+                Dedicated Windows installer built with
+                <code>--no-default-features --features ai-cuda</code> for
+                NVIDIA RTX / GTX workstations, exposing live VRAM budgets and
+                Ollama / CUDA runtime probing.
+              </p>
+              <a
+                href="https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/src-tauri/src/ai_backends/cuda.rs"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="card-link"
+              >
+                Inspect cuda.rs adapter &rarr;
+              </a>
+            </article>
+
+            <article class="glass-card roadmap-card">
+              <div class="card-header-row">
+                <span class="status-badge status-upcoming">Upcoming Track</span>
+                <span class="mono-badge">OpenVINO Edition</span>
+              </div>
+              <h3>Intel OpenVINO Hardware Build</h3>
+              <p>
+                Dedicated Windows installer built with
+                <code>--no-default-features --features ai-openvino</code>
+                targeting Intel Core Ultra NPUs, Arc GPUs, and
+                <code>AUTO:NPU,GPU,CPU</code> model dispatch.
+              </p>
+              <a
+                href="https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/src-tauri/src/ai_backends/openvino.rs"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="card-link"
+              >
+                Inspect openvino.rs adapter &rarr;
+              </a>
+            </article>
+
+            <article class="glass-card roadmap-card roadmap-card-accent">
+              <div class="card-header-row">
+                <span class="status-badge status-roadmap">Major Milestone</span>
+                <span class="mono-badge">v1.0.0</span>
+              </div>
+              <h3>Unified Online Merged Distribution</h3>
+              <p>
+                Merges AMD Lemonade, NVIDIA CUDA, and Intel OpenVINO into a
+                single smart installer using an online modular resource
+                manifest, plus direct Malaysia LHDN MyInvois e-Invoice API
+                integration.
+              </p>
+              <a
+                href="https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/src-tauri/installer/resources_manifest.example.json"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="card-link"
+              >
+                View v1.0.0 manifest schema &rarr;
+              </a>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= SECTION C: MAIN SOURCE CODE EXPLORER ================= -->
+      <section id="source-explorer" class="content-section">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <p class="section-kicker">Interactive Codebase Map</p>
+              <h2 class="section-title">
+                Main Source Code Explorer (View &amp; Modify)
+              </h2>
+              <p class="section-desc">
+                Jump straight to any Frontend, Rust Core, OOXML Engine, AI
+                Backend, Installer, Template, or AI Context file on GitHub to
+                inspect or propose edits directly in your browser.
+              </p>
+            </div>
+            <a
+              href="https://github.com/ADMiNZ17/FerroDesk"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-ghost btn-sm"
+            >
+              Browse Full Tree &rarr;
+            </a>
+          </div>
+
+          <div class="glass-card explorer-shell">
+            <div class="explorer-toolbar">
+              <div class="search-wrap">
+                <span class="search-icon" aria-hidden="true">⌕</span>
+                <input
+                  id="source-search"
+                  type="search"
+                  placeholder="Search files, modules, or keywords (e.g. xlsx, hardware, lemonade, hooks)..."
+                  aria-label="Filter source code files"
+                />
+              </div>
+              <div
+                id="source-category-tabs"
+                class="category-tabs"
+                role="tablist"
+                aria-label="Filter by module category"
+              ></div>
+            </div>
+
+            <div class="explorer-meta">
+              <span id="source-count" class="muted-note">0 files</span>
+              <span class="muted-note">
+                Direct links target <code>ADMiNZ17/FerroDesk@main</code>
+              </span>
+            </div>
+
+            <div class="table-scroll">
+              <table class="source-table">
+                <thead>
+                  <tr>
+                    <th>Module / Path</th>
+                    <th>Category</th>
+                    <th>Responsibility</th>
+                    <th class="col-actions">GitHub Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="source-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= SECTION D: INTERACTIVE README & LEARNING GUIDE ================= -->
+      <section id="guide" class="content-section">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <p class="section-kicker">Documentation &amp; Architecture</p>
+              <h2 class="section-title">Interactive README.md &amp; Learning Guide</h2>
+              <p class="section-desc">
+                Switch between the live rendered <code>README.md</code> from
+                GitHub and structured executive, non-IT, programmer, and
+                AI-to-AI learning tracks.
+              </p>
+            </div>
+            <div class="head-btn-group">
+              <button
+                id="refresh-readme-btn"
+                type="button"
+                class="btn btn-ghost btn-sm"
+              >
+                ↻ Reload Live README
+              </button>
+              <a
+                href="https://github.com/ADMiNZ17/FerroDesk/edit/main/README.md"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-primary btn-sm"
+              >
+                ✎ Edit README.md on GitHub
+              </a>
+            </div>
+          </div>
+
+          <div class="glass-card guide-shell">
+            <div class="guide-tabs" role="tablist" aria-label="Documentation Views">
+              <button
+                type="button"
+                class="guide-tab is-active"
+                data-guide-tab="live-readme"
+                role="tab"
+                aria-selected="true"
+              >
+                Live README.md
+              </button>
+              <button
+                type="button"
+                class="guide-tab"
+                data-guide-tab="user-manual"
+                role="tab"
+                aria-selected="false"
+              >
+                User Manual
+              </button>
+              <button
+                type="button"
+                class="guide-tab"
+                data-guide-tab="engineer-dive"
+                role="tab"
+                aria-selected="false"
+              >
+                Programmer &amp; Engineer Deep-Dive
+              </button>
+              <button
+                type="button"
+                class="guide-tab"
+                data-guide-tab="business-showcase"
+                role="tab"
+                aria-selected="false"
+              >
+                Business Showcase
+              </button>
+              <button
+                type="button"
+                class="guide-tab"
+                data-guide-tab="ai-context"
+                role="tab"
+                aria-selected="false"
+              >
+                AI Context
+              </button>
+            </div>
+
+            <!-- Panel 1: Live README.md -->
+            <div
+              id="panel-live-readme"
+              class="guide-panel is-active"
+              role="tabpanel"
+            >
+              <div class="readme-status-bar">
+                <span id="readme-fetch-status" class="muted-note">
+                  Fetching live README.md from GitHub...
+                </span>
+                <a
+                  href="https://github.com/ADMiNZ17/FerroDesk/blob/main/README.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="card-link"
+                >
+                  Open raw on GitHub &rarr;
+                </a>
+              </div>
+              <article id="readme-render" class="markdown-body"></article>
+            </div>
+
+            <!-- Panel 2: User Manual -->
+            <div id="panel-user-manual" class="guide-panel" role="tabpanel">
+              <div class="guide-cards-grid">
+                <div class="sub-card">
+                  <span class="step-num">01</span>
+                  <h3>Ethical Windows Installation</h3>
+                  <p>
+                    Run <code>Setup.exe</code> with standard UAC approval. Pick
+                    your preferred Templates &amp; Workspace folder (FerroDesk
+                    applies a narrow user write ACL only to
+                    <code>Workspace/</code>) and let the built-in Hardware Check
+                    recommend AMD Lemonade, NVIDIA CUDA, Intel OpenVINO, or
+                    Cloud-Only.
+                  </p>
+                </div>
+                <div class="sub-card">
+                  <span class="step-num">02</span>
+                  <h3>4-Step First-Timer Setup Wizard</h3>
+                  <p>
+                    Enter your Company Name and custom Document Prefix (e.g.
+                    <code>COMP</code> &rarr; <code>QT-COMP-0001</code>). The
+                    logo slot starts intentionally empty — upload your PNG/JPG
+                    or leave it blank. Existing users can click
+                    <strong>Restore Existing Database / Backup</strong> on the
+                    top bar to import a <code>.db</code> or <code>.zip</code>.
+                  </p>
+                </div>
+                <div class="sub-card">
+                  <span class="step-num">03</span>
+                  <h3>Daily Filings &amp; Hybrid XLSX Studio</h3>
+                  <p>
+                    Create Quotations and convert them in one click to Invoices,
+                    Local Orders, or Service Orders. Edit cells and formulas
+                    inside <strong>XLSX Studio</strong>, or click
+                    <strong>Open in Excel / LibreOffice</strong> for full
+                    desktop editing followed by <strong>Reload &amp; Sync</strong>.
+                  </p>
+                </div>
+                <div class="sub-card">
+                  <span class="step-num">04</span>
+                  <h3>Safe Two-Mode Uninstall.exe</h3>
+                  <p>
+                    <strong>Mode 1 (Default — Safe):</strong> Removes only the
+                    FerroDesk binary and shortcuts while keeping your SQLite
+                    database, company logo, templates, and filings untouched.
+                    <strong>Mode 2 (Wipe All):</strong> Includes a red backup
+                    warning and 1-click Desktop ZIP archive creator before
+                    erasing workspace data.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 3: Programmer & Engineer Deep-Dive -->
+            <div id="panel-engineer-dive" class="guide-panel" role="tabpanel">
+              <div class="deep-dive-block">
+                <h3>Cargo Feature-Flag Build Commands</h3>
+                <p class="muted-note">
+                  Build isolated vendor binaries today before v1.0.0 merges
+                  online modular resource downloads.
+                </p>
+
+                <div class="cmd-grid">
+                  <div class="cmd-item">
+                    <div class="cmd-label">
+                      <strong>AMD Hardware Edition (v0.1.0 Release)</strong>
+                      <span class="mono-tag">--features ai-lemonade</span>
+                    </div>
+                    <div class="command-box">
+                      <code id="cmd-amd"
+                        >cargo build --release --no-default-features --features ai-lemonade</code
+                      >
+                      <button type="button" class="copy-btn" data-copy-target="cmd-amd">
+                        Copy
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="cmd-item">
+                    <div class="cmd-label">
+                      <strong>NVIDIA CUDA Build</strong>
+                      <span class="mono-tag">--features ai-cuda</span>
+                    </div>
+                    <div class="command-box">
+                      <code id="cmd-cuda"
+                        >cargo build --release --no-default-features --features ai-cuda</code
+                      >
+                      <button type="button" class="copy-btn" data-copy-target="cmd-cuda">
+                        Copy
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="cmd-item">
+                    <div class="cmd-label">
+                      <strong>Intel OpenVINO Build</strong>
+                      <span class="mono-tag">--features ai-openvino</span>
+                    </div>
+                    <div class="command-box">
+                      <code id="cmd-ov"
+                        >cargo build --release --no-default-features --features ai-openvino</code
+                      >
+                      <button type="button" class="copy-btn" data-copy-target="cmd-ov">
+                        Copy
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="cmd-item">
+                    <div class="cmd-label">
+                      <strong>Frontend Typecheck &amp; Production Bundle</strong>
+                      <span class="mono-tag">React 19 + Vite 6</span>
+                    </div>
+                    <div class="command-box">
+                      <code id="cmd-fe"
+                        >cd Automation; npx tsc --noEmit; npm run build</code
+                      >
+                      <button type="button" class="copy-btn" data-copy-target="cmd-fe">
+                        Copy
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="guide-cards-grid">
+                <div class="sub-card">
+                  <h3>Pure-Rust Zero-COM OOXML Engine</h3>
+                  <p>
+                    Manipulates <code>.xlsx</code> archives directly in Rust
+                    (<code>zip</code> + XML) without requiring Microsoft Excel
+                    COM automation — preserving borders, column widths, merged
+                    cells, exact <code>sharedStrings.xml</code>
+                    <code>count</code>/<code>uniqueCount</code> parity, and
+                    <code>calcChain.xml</code> integrity.
+                  </p>
+                </div>
+                <div class="sub-card">
+                  <h3>Deterministic SQLite Sen Math vs LLM</h3>
+                  <p>
+                    Every financial total is stored in integer <code>sen</code>
+                    inside SQLite WAL and aggregated deterministically in Rust
+                    before the LLM sees a summary — eliminating hallucinated RM
+                    totals during forecasting or LHDN Form B analysis.
+                  </p>
+                </div>
+                <div class="sub-card">
+                  <h3>WebView2 40% GPU Idle Fix</h3>
+                  <p>
+                    Continuous 60 FPS canvases behind CSS
+                    <code>backdrop-filter: blur(22px)</code> pegged laptop iGPUs
+                    at ~40% idle. Event-driven calm-weather canvas pausing plus
+                    QoS tiers dropped idle compositing overhead near zero.
+                  </p>
+                </div>
+                <div class="sub-card">
+                  <h3>Clean Reproducible Tests</h3>
+                  <p>
+                    All 30 Rust unit tests (<code>cargo test --lib</code>) run
+                    on isolated temporary SQLite databases with neutral
+                    synthetic fixtures so fresh GitHub clones pass out of the
+                    box.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 4: Business Showcase -->
+            <div id="panel-business-showcase" class="guide-panel" role="tabpanel">
+              <div class="guide-cards-grid">
+                <div class="sub-card">
+                  <h3>100% Local Data Sovereignty</h3>
+                  <p>
+                    Invoices, client directories, bank details, and 7-year tax
+                    receipts remain strictly on your business PC in an open
+                    SQLite WAL database — zero third-party cloud lock-in.
+                  </p>
+                </div>
+                <div class="sub-card">
+                  <h3>Zero Recurring SaaS Fees</h3>
+                  <p>
+                    Open-source MIT licensed desktop software with optional
+                    local Edge AI inference — no per-seat cloud billing or
+                    surprise subscription hikes as your business scales.
+                  </p>
+                </div>
+                <div class="sub-card">
+                  <h3>Malaysia SSM &amp; LHDN TCC Ready</h3>
+                  <p>
+                    Structured around Malaysia Form B income/allowable expense
+                    categories, Schedule 3 Capital Allowance tracking, MyInvois
+                    TIN/MSIC fields, and 1-click yearly TCC Tax Pack ZIP export.
+                  </p>
+                </div>
+                <div class="sub-card">
+                  <h3>Designed for Non-IT Business Owners</h3>
+                  <p>
+                    Clean Non-IT Mode hides low-level hardware telemetry by
+                    default, while Developer Mode unlocks live hardware probes,
+                    AI model benchmarks, and background job inspection.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 5: AI Context -->
+            <div id="panel-ai-context" class="guide-panel" role="tabpanel">
+              <p class="muted-note" style="margin-bottom: 1rem">
+                FerroDesk ships structured <code>AI_CONTEXT.md</code> handoff
+                files across every architectural layer so future AI coding
+                agents inherit verified invariants instead of repeating solved
+                mistakes.
+              </p>
+              <div class="ai-context-list">
+                <div class="ai-context-row">
+                  <div>
+                    <strong>Root Repository Invariants</strong>
+                    <p>Repo map, PII/Git gates, and cross-stack rules.</p>
+                  </div>
+                  <div class="row-actions">
+                    <a
+                      href="https://github.com/ADMiNZ17/FerroDesk/blob/main/AI_CONTEXT.md"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn btn-ghost btn-xs"
+                      >View</a
+                    >
+                    <a
+                      href="https://github.com/ADMiNZ17/FerroDesk/edit/main/AI_CONTEXT.md"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn btn-secondary btn-xs"
+                      >Modify</a
+                    >
+                  </div>
+                </div>
+                <div class="ai-context-row">
+                  <div>
+                    <strong>Frontend &amp; QoS Context</strong>
+                    <p>
+                      WebView2 blur compositing case study, curtain scrubbing,
+                      Non-IT mode, and XLSX Studio contract.
+                    </p>
+                  </div>
+                  <div class="row-actions">
+                    <a
+                      href="https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/AI_CONTEXT.md"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn btn-ghost btn-xs"
+                      >View</a
+                    >
+                    <a
+                      href="https://github.com/ADMiNZ17/FerroDesk/edit/main/Automation/AI_CONTEXT.md"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn btn-secondary btn-xs"
+                      >Modify</a
+                    >
+                  </div>
+                </div>
+                <div class="ai-context-row">
+                  <div>
+                    <strong>Rust Core &amp; OOXML Context</strong>
+                    <p>
+                      sharedStrings/calcChain parity, logo-free PNG drawing
+                      injection, XDNA 1 4B limit, and MSVC linker notes.
+                    </p>
+                  </div>
+                  <div class="row-actions">
+                    <a
+                      href="https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/src-tauri/AI_CONTEXT.md"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn btn-ghost btn-xs"
+                      >View</a
+                    >
+                    <a
+                      href="https://github.com/ADMiNZ17/FerroDesk/edit/main/Automation/src-tauri/AI_CONTEXT.md"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn btn-secondary btn-xs"
+                      >Modify</a
+                    >
+                  </div>
+                </div>
+                <div class="ai-context-row">
+                  <div>
+                    <strong>Ethical Installer &amp; NSIS Context</strong>
+                    <p>
+                      perMachine UAC hooks, narrow Workspace ACL, non-destructive
+                      reinstall, and two-mode Uninstall.exe.
+                    </p>
+                  </div>
+                  <div class="row-actions">
+                    <a
+                      href="https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/src-tauri/installer/AI_CONTEXT.md"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn btn-ghost btn-xs"
+                      >View</a
+                    >
+                    <a
+                      href="https://github.com/ADMiNZ17/FerroDesk/edit/main/Automation/src-tauri/installer/AI_CONTEXT.md"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn btn-secondary btn-xs"
+                      >Modify</a
+                    >
+                  </div>
+                </div>
+                <div class="ai-context-row">
+                  <div>
+                    <strong>Swarm Communication &amp; Handoff Log</strong>
+                    <p>
+                      Multi-agent ownership matrix, QA findings, and inter-model
+                      failover lessons.
+                    </p>
+                  </div>
+                  <div class="row-actions">
+                    <a
+                      href="https://github.com/ADMiNZ17/FerroDesk/blob/main/docs/ai-handoff/SWARM_COMMUNICATION_LOG.md"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn btn-ghost btn-xs"
+                      >View</a
+                    >
+                    <a
+                      href="https://github.com/ADMiNZ17/FerroDesk/edit/main/docs/ai-handoff/SWARM_COMMUNICATION_LOG.md"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn btn-secondary btn-xs"
+                      >Modify</a
+                    >
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div>
+          <strong>FerroDesk</strong>
+          <span class="muted-note">
+            • Published under MIT License by ADMNZ • Local-First Desktop Suite
+          </span>
+        </div>
+        <div class="footer-links">
+          <a
+            href="https://github.com/ADMiNZ17/FerroDesk"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Repository</a
+          >
+          <a
+            href="https://github.com/ADMiNZ17/FerroDesk/releases/tag/v0.1.0"
+            target="_blank"
+            rel="noopener noreferrer"
+            >v0.1.0 AMD Release</a
+          >
+          <a
+            href="https://github.com/ADMiNZ17/FerroDesk/blob/main/LICENSE"
+            target="_blank"
+            rel="noopener noreferrer"
+            >MIT License</a
+          >
+        </div>
+      </div>
+    </footer>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>

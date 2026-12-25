@@ -1,0 +1,121 @@
+{
+  "$schema": "https://ferrodesk.local/schemas/resources-manifest.v1.json",
+  "manifest_version": "1.0.0",
+  "target_app_version": "1.0.0",
+  "current_schema_introduced_in": "0.1.0",
+  "product": "FerroDesk",
+  "publisher": "ADMNZ",
+  "description": "Example modular online resource manifest for future FerroDesk v1.0.0 on-demand AI runtime & model downloads. The v0.1.0 Setup.exe installer intentionally ships lean with zero multi-gigabyte model payloads.",
+  "verification": {
+    "algorithm": "SHA-256",
+    "require_https": true,
+    "allow_offline_skip": true
+  },
+  "frameworks": {
+    "OPENVINO_INTEL": {
+      "display_name": "Intel OpenVINO GenAI & Model Server",
+      "cargo_feature": "ai-openvino",
+      "recommended_for": "Intel Core Ultra (AI Boost NPU), Intel Arc, Iris Xe, and x64 CPUs",
+      "device_target": "AUTO:NPU,GPU,CPU",
+      "default_endpoint": "http://127.0.0.1:8000",
+      "min_ram_gb": 8,
+      "min_vram_gb": 0,
+      "packages": [
+        {
+          "id": "openvino-genai-win-x64",
+          "name": "OpenVINO GenAI Runtime Bundle (Windows x64)",
+          "version": "1.0.0",
+          "url": "https://github.com/<owner>/ferro-desk/releases/download/v1.0.0/openvino-genai-win-x64.zip",
+          "sha256": "REPLACE_WITH_ACTUAL_SHA256_ON_V1_RELEASE",
+          "size_mb": 195,
+          "extract_to": "runtimes/openvino",
+          "optional": true
+        },
+        {
+          "id": "ov-qwen3-4b-int4",
+          "name": "Qwen3-4B Instruct (OpenVINO INT4 IR)",
+          "version": "1.0.0",
+          "url": "https://github.com/<owner>/ferro-desk/releases/download/v1.0.0/qwen3-4b-openvino-int4.zip",
+          "sha256": "REPLACE_WITH_ACTUAL_SHA256_ON_V1_RELEASE",
+          "size_mb": 2450,
+          "extract_to": "models/openvino",
+          "optional": true
+        }
+      ]
+    },
+    "CUDA_NVIDIA": {
+      "display_name": "NVIDIA CUDA Local Inference Runtime (Ollama / llama-server)",
+      "cargo_feature": "ai-cuda",
+      "recommended_for": "NVIDIA GeForce RTX / GTX / Workstation GPUs with >= 4 GB VRAM",
+      "device_target": "CUDA",
+      "default_endpoint": "http://127.0.0.1:11434",
+      "secondary_endpoint": "http://127.0.0.1:13305/v1",
+      "min_ram_gb": 8,
+      "min_vram_gb": 4,
+      "packages": [
+        {
+          "id": "llama-server-cuda12-win-x64",
+          "name": "llama-server CUDA 12 Runtime (Windows x64)",
+          "version": "1.0.0",
+          "url": "https://github.com/<owner>/ferro-desk/releases/download/v1.0.0/llama-server-cuda12-win-x64.zip",
+          "sha256": "REPLACE_WITH_ACTUAL_SHA256_ON_V1_RELEASE",
+          "size_mb": 265,
+          "extract_to": "runtimes/cuda",
+          "optional": true
+        },
+        {
+          "id": "qwen3-4b-instruct-gguf-q4",
+          "name": "Qwen3-4B Instruct (Q4_K_M GGUF)",
+          "version": "1.0.0",
+          "url": "https://github.com/<owner>/ferro-desk/releases/download/v1.0.0/qwen3-4b-instruct-q4_k_m.gguf",
+          "sha256": "REPLACE_WITH_ACTUAL_SHA256_ON_V1_RELEASE",
+          "size_mb": 2600,
+          "extract_to": "models/gguf",
+          "optional": true
+        }
+      ]
+    },
+    "LEMONADE_AMD": {
+      "display_name": "AMD Lemonade Server & Ryzen AI XDNA NPU Runtime",
+      "cargo_feature": "ai-lemonade",
+      "recommended_for": "AMD Ryzen AI NPU (XDNA 1/2) & AMD Radeon iGPU/dGPU",
+      "device_target": "ROCM/VULKAN+XDNA_NPU",
+      "default_endpoint": "http://127.0.0.1:13305/v1",
+      "aux_npu_endpoint": "http://127.0.0.1:13306",
+      "min_ram_gb": 8,
+      "min_vram_gb": 0,
+      "packages": [
+        {
+          "id": "lemonade-server-win-x64",
+          "name": "AMD Lemonade Server Installer (Windows x64)",
+          "version": "1.0.0",
+          "url": "https://github.com/<owner>/ferro-desk/releases/download/v1.0.0/lemonade-server-win-x64.msi",
+          "sha256": "REPLACE_WITH_ACTUAL_SHA256_ON_V1_RELEASE",
+          "size_mb": 140,
+          "extract_to": "runtimes/lemonade",
+          "optional": true
+        },
+        {
+          "id": "npu-e5-small-int8-onnx",
+          "name": "Multilingual E5-Small INT8 ONNX (XDNA NPU Classifier)",
+          "version": "1.0.0",
+          "url": "https://github.com/<owner>/ferro-desk/releases/download/v1.0.0/multilingual-e5-small-int8-onnx.zip",
+          "sha256": "REPLACE_WITH_ACTUAL_SHA256_ON_V1_RELEASE",
+          "size_mb": 118,
+          "extract_to": "models/npu",
+          "optional": true
+        }
+      ]
+    },
+    "CLOUD_ONLY": {
+      "display_name": "Cloud AI API Only (Gemini / OpenAI)",
+      "cargo_feature": "none",
+      "recommended_for": "Low-RAM or CPU-only systems (0% local GPU/NPU footprint)",
+      "device_target": "CLOUD_HTTPS",
+      "default_endpoint": "cloud://api",
+      "min_ram_gb": 4,
+      "min_vram_gb": 0,
+      "packages": []
+    }
+  }
+}

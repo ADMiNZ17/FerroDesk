@@ -1,0 +1,199 @@
+{
+  "schemaVersion": "1.0.0",
+  "business": {
+    "name": "FerroDesk Workspace",
+    "ssmRegistrationNo": "",
+    "jurisdiction": "Malaysia (LHDN / SSM Enterprise)",
+    "currency": "MYR",
+    "currencySymbol": "RM"
+  },
+  "paths": {
+    "ssmRoot": "..",
+    "templatesDir": "../Templete",
+    "databaseDir": "../Database",
+    "sqliteFile": "../Database/workspace.db",
+    "migrationsDir": "../Database/migrations",
+    "backupsDir": "../Database/backups",
+    "receiptsDir": "../Database/receipts",
+    "outputDirs": {
+      "QT": "../Quatation",
+      "INV": "../Invoice",
+      "LO": "../Local Order",
+      "SO_ITEMIZED": "../Service Order",
+      "SO_PACKAGE": "../Service Order"
+    }
+  },
+  "templates": {
+    "QT": {
+      "file": "../Templete/Quotation_Template.xlsx",
+      "sheetName": "Quotation",
+      "logSheetName": "Quotation Log",
+      "prefix": "QT-COMP-",
+      "filenamePattern": "{doc_no}_Quotation.xlsx",
+      "defaultOffsetDays": 30,
+      "cellMap": {
+        "partyName": "A10",
+        "partyOrg": "A11",
+        "partyPhone": "A12",
+        "docNo": "E9",
+        "docDate": "E10",
+        "dueDate": "E11",
+        "itemsStartRow": 15,
+        "itemsEndRow": 26,
+        "qtyCol": "B",
+        "descCol": "C",
+        "unitPriceCol": "D",
+        "amountCol": "E",
+        "discount": "E28",
+        "total": "E29"
+      }
+    },
+    "INV": {
+      "file": "../Templete/Invoice_Template.xlsx",
+      "sheetName": "Invoice",
+      "logSheetName": "Invoice Log",
+      "prefix": "INV-COMP-",
+      "filenamePattern": "{doc_no}_Invoice.xlsx",
+      "defaultOffsetDays": 30,
+      "cellMap": {
+        "partyName": "A10",
+        "partyOrg": "A11",
+        "partyPhone": "A12",
+        "docNo": "E9",
+        "docDate": "E10",
+        "dueDate": "E11",
+        "refNo": "E12",
+        "itemsStartRow": 15,
+        "itemsEndRow": 26,
+        "qtyCol": "B",
+        "descCol": "C",
+        "unitPriceCol": "D",
+        "amountCol": "E",
+        "discount": "E28",
+        "total": "E29"
+      }
+    },
+    "LO": {
+      "file": "../Templete/Local_Order_Template.xlsx",
+      "sheetName": "Local Order",
+      "logSheetName": "Local Order Log",
+      "prefix": "LO-COMP-",
+      "filenamePattern": "{doc_no}_Local_Order.xlsx",
+      "defaultOffsetDays": 14,
+      "cellMap": {
+        "partyName": "A10",
+        "partyOrg": "A11",
+        "partyPhone": "A12",
+        "docNo": "E9",
+        "docDate": "E10",
+        "dueDate": "E11",
+        "refNo": "E12",
+        "itemsStartRow": 15,
+        "itemsEndRow": 26,
+        "qtyCol": "B",
+        "descCol": "C",
+        "unitPriceCol": "D",
+        "amountCol": "E",
+        "discount": "E28",
+        "total": "E29"
+      }
+    },
+    "SO_ITEMIZED": {
+      "file": "../Templete/Service_Order_Itemized_Template.xlsx",
+      "sheetName": "Service Order",
+      "logSheetName": "Service Order Log",
+      "prefix": "SO-COMP-",
+      "filenamePattern": "{doc_no}_Service_Order.xlsx",
+      "defaultOffsetDays": 7,
+      "cellMap": {
+        "partyName": "A10",
+        "partyOrg": "A11",
+        "partyPhone": "A12",
+        "docNo": "E9",
+        "docDate": "E10",
+        "dueDate": "E11",
+        "refNo": "E12",
+        "itemsStartRow": 15,
+        "itemsEndRow": 26,
+        "checkCol": "A",
+        "stepCol": "B",
+        "descCol": "C",
+        "feeCol": "E",
+        "discount": "E28",
+        "total": "E29"
+      }
+    },
+    "SO_PACKAGE": {
+      "file": "../Templete/Service_Order_Package_Template.xlsx",
+      "sheetName": "Service Order",
+      "logSheetName": "Service Order Log",
+      "prefix": "SO-COMP-",
+      "filenamePattern": "{doc_no}_Service_Order.xlsx",
+      "defaultOffsetDays": 7,
+      "cellMap": {
+        "partyName": "A10",
+        "partyOrg": "A11",
+        "partyPhone": "A12",
+        "docNo": "E9",
+        "docDate": "E10",
+        "dueDate": "E11",
+        "refNo": "E12",
+        "itemsStartRow": 15,
+        "itemsEndRow": 26,
+        "checkCol": "A",
+        "stepCol": "B",
+        "descCol": "C",
+        "packageFee": "E27",
+        "discount": "E28",
+        "total": "E29"
+      }
+    }
+  },
+  "database": {
+    "activeProfile": "local_sqlite",
+    "orm": "rusqlite",
+    "profiles": {
+      "local_sqlite": {
+        "driver": "sqlite",
+        "url": "sqlite://../Database/workspace.db?mode=rwc",
+        "walMode": true
+      },
+      "server_postgres": {
+        "driver": "postgres",
+        "urlEnvVar": "DATABASE_URL",
+        "sslMode": "require"
+      }
+    }
+  },
+  "ai": {
+    "mode": "hybrid",
+    "hardwareAutoDetect": true,
+    "supportedFrameworks": [
+      "OPENVINO_INTEL",
+      "CUDA_NVIDIA",
+      "LEMONADE_AMD",
+      "CLOUD_ONLY"
+    ],
+    "localRuntime": {
+      "llmServer": "Auto-detected local runtime (OpenVINO / CUDA / Lemonade)",
+      "baseUrl": "http://127.0.0.1:13305/v1",
+      "preferredBackend": "auto",
+      "npuBackgroundTasks": "onnxruntime-vitisai-xdna1",
+      "recommendedModels": [
+        "Qwen2.5-3B-Instruct-GGUF",
+        "Llama-3.2-3B-Instruct-GGUF"
+      ]
+    },
+    "cloudApi": {
+      "provider": "gemini",
+      "apiKeyEnvVar": "FERRODESK_AI_API_KEY",
+      "fallbackOrder": ["local_runtime", "cloud_gemini"]
+    }
+  },
+  "ui": {
+    "defaultTheme": "dark",
+    "allowLightMode": true,
+    "pauseAnimationsWhenIdle": true,
+    "pdfExportEngine": "excel_com_with_libreoffice_fallback"
+  }
+}

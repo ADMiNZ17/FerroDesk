@@ -1,0 +1,9 @@
+{
+  "frames": 40,
+  "prefix": "curtain_frame_",
+  "ext": ".png",
+  "width": 1920,
+  "height": 1080,
+  "engine": "CYCLES_CLOTH_PHYSICS_HOTEL",
+  "device": "GPU (OPTIX: NVIDIA GeForce RTX 3080)"
+}
