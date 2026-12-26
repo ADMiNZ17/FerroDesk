@@ -18,6 +18,16 @@ use crate::company::{
     save_company_setup_inner, upload_company_logo_inner, CompanyLogoResult, CompanyProfileDto,
     SaveCompanySetupInput,
 };
+use crate::cuda_runtime::{
+    answer_via_cuda_worker_engine, delete_cuda_model, deliberate_cuda,
+    ensure_cuda_llama_server_binary as install_cuda_llama_server,
+    get_cuda_runtime_status as fetch_cuda_runtime_status, get_cuda_worker_as_npu_status,
+    is_cuda_framework_active, list_cuda_models, probe_cuda_server, pull_cuda_model,
+    resolve_live_cuda_chat_endpoint, run_cuda_worker_benchmark as exec_cuda_worker_benchmark,
+    start_cuda_llama_server as launch_cuda_llama_server,
+    stop_cuda_llama_server as halt_cuda_llama_server, suggest_cashflow_category_cuda,
+    CudaRuntimeStatus,
+};
 use crate::db::{
     check_doc_no_availability_inner, init_database, next_available_doc_number,
     resolve_ssm_root, sequence_key_for_doc_type, DocNoAvailability,
@@ -45,6 +55,7 @@ use crate::workspace::{
     get_bootstrap_status as fetch_bootstrap_status,
     resolve_database_path,
     restore_existing_workspace as run_restore_workspace,
+    set_active_ai_framework as update_active_ai_framework,
     set_workspace_root as update_workspace_root, BootstrapStatus,
 };
 use crate::xlsx_studio::{
@@ -2512,16 +2523,26 @@ pub fn save_ai_settings(input: SaveAiSettingsInput) -> Result<AiSettingsView, St
 
 #[tauri::command]
 pub async fn probe_lemonade_server(endpoint: String) -> Result<LemonadeProbeResult, String> {
+    if is_cuda_framework_active() {
+        return Ok(probe_cuda_server(&endpoint).await);
+    }
     Ok(run_lemonade_probe(&endpoint))
 }
 
 #[tauri::command]
 pub async fn list_lemonade_models(endpoint: String) -> Result<Vec<LemonadeModelStatus>, String> {
+    if is_cuda_framework_active() {
+        return Ok(list_cuda_models(&endpoint).await);
+    }
     list_lemonade_catalog(&endpoint).await
 }
 
 #[tauri::command]
 pub async fn pull_lemonade_model(app: AppHandle, model_id: String) -> Result<String, String> {
+    if is_cuda_framework_active() {
+        return pull_cuda_model(&app, &model_id).await;
+    }
+
     let mid_for_job = model_id.clone();
     let app_for_emit = app.clone();
     let _ = app.emit(
@@ -2580,6 +2601,11 @@ pub async fn pull_lemonade_model(app: AppHandle, model_id: String) -> Result<Str
 
 #[tauri::command]
 pub async fn delete_lemonade_model(model_id: String) -> Result<String, String> {
+    if is_cuda_framework_active() {
+        return tauri::async_runtime::spawn_blocking(move || delete_cuda_model(&model_id))
+            .await
+            .map_err(|e| format!("Delete worker error: {e}"))?;
+    }
     tauri::async_runtime::spawn_blocking(move || delete_lemonade_model_cli(&model_id))
         .await
         .map_err(|e| format!("Delete worker error: {e}"))?
@@ -2588,12 +2614,18 @@ pub async fn delete_lemonade_model(model_id: String) -> Result<String, String> {
 #[tauri::command]
 pub async fn get_npu_status() -> Result<NpuStatusInfo, String> {
     let ssm_root = resolve_ssm_root();
+    if is_cuda_framework_active() {
+        return Ok(get_cuda_worker_as_npu_status(&ssm_root).await);
+    }
     Ok(fetch_npu_status(&ssm_root).await)
 }
 
 #[tauri::command]
 pub async fn test_npu_benchmark() -> Result<NpuBenchmarkResult, String> {
     let ssm_root = resolve_ssm_root();
+    if is_cuda_framework_active() {
+        return exec_cuda_worker_benchmark(&ssm_root).await;
+    }
     exec_npu_benchmark(&ssm_root).await
 }
 
@@ -2603,6 +2635,9 @@ pub async fn suggest_cashflow_category(
     flow_type: Option<String>,
 ) -> Result<NpuCategorySuggestion, String> {
     let ssm_root = resolve_ssm_root();
+    if is_cuda_framework_active() {
+        return suggest_cashflow_category_cuda(&ssm_root, &description, flow_type.as_deref()).await;
+    }
     suggest_cashflow_category_npu(&ssm_root, &description, flow_type.as_deref()).await
 }
 
@@ -2705,6 +2740,40 @@ pub async fn send_chat_prompt(
         chain
     };
 
+    let cuda_active = is_cuda_framework_active();
+    let needs_local_llm = chain
+        .iter()
+        .any(|e| e != "CLOUD_GEMINI" && e != "NPU_XDNA1");
+
+    let local_endpoint = if cuda_active && needs_local_llm {
+        emit_job(
+            &app,
+            job_id,
+            "AI_ANALYSIS",
+            "RUNNING",
+            35,
+            &active_engine,
+            "Preparing local CUDA llama-server...",
+        );
+        match resolve_live_cuda_chat_endpoint(&app, &ssm_root, &local_endpoint, &local_agent_id)
+            .await
+        {
+            Ok(ep) => ep,
+            Err(err) => {
+                if let Ok(c) = init_database(&ssm_root) {
+                    let _ = c.execute(
+                        "UPDATE background_jobs SET status = 'FAILED', progress_pct = 100, message = ?1, finished_at = CURRENT_TIMESTAMP WHERE id = ?2",
+                        params![err, job_id],
+                    );
+                }
+                emit_job(&app, job_id, "AI_ANALYSIS", "FAILED", 100, &active_engine, &err);
+                return Err(err);
+            }
+        }
+    } else {
+        local_endpoint
+    };
+
     emit_job(
         &app,
         job_id,
@@ -2718,7 +2787,9 @@ pub async fn send_chat_prompt(
     let llm_result: Result<(String, String), String> = if chain.len() == 1 {
         // Standalone single-runtime mode
         if chain[0] == "NPU_XDNA1" {
-            if smollm2_model_ready(&ssm_root) {
+            if cuda_active {
+                answer_via_cuda_worker_engine(&ssm_root, ctx_value, &user_text, lang).await
+            } else if smollm2_model_ready(&ssm_root) {
                 let delib_opt = deliberate_npu_only(&ssm_root, &user_text).await.ok();
                 let filter_ms = delib_opt.as_ref().map(|d| d.latency_ms).unwrap_or(0.0);
                 let activated_count = delib_opt
@@ -2798,11 +2869,22 @@ pub async fn send_chat_prompt(
         let mut activated_intents: Vec<String> = Vec::new();
         let mut npu_ms = 0.0;
 
-        match deliberate_npu_only(&ssm_root, &user_text).await {
+        let delib_res = if cuda_active {
+            deliberate_cuda(&ssm_root, &user_text).await
+        } else {
+            deliberate_npu_only(&ssm_root, &user_text).await
+        };
+        match delib_res {
             Ok(delib) => {
                 npu_ms = delib.latency_ms;
                 activated_intents = delib.activated_intents.iter().map(|a| a.intent.clone()).collect();
-                let hw = if delib.npu_hardware_active { "XDNA 1 NPU" } else { "ONNX INT8 CPU" };
+                let hw = if cuda_active {
+                    "NVIDIA CUDA Worker"
+                } else if delib.npu_hardware_active {
+                    "XDNA 1 NPU"
+                } else {
+                    "ONNX INT8 CPU"
+                };
                 trace_lines.push(format!(
                     "Stage 1 (Filter • {hw}): `{}` dims ({}) in {:.1} ms",
                     activated_intents.len(),
@@ -2916,11 +2998,22 @@ pub async fn send_chat_prompt(
         let mut activated_intents: Vec<String> = Vec::new();
         let mut npu_ms = 0.0;
 
-        match deliberate_npu_only(&ssm_root, &user_text).await {
+        let delib_res = if cuda_active {
+            deliberate_cuda(&ssm_root, &user_text).await
+        } else {
+            deliberate_npu_only(&ssm_root, &user_text).await
+        };
+        match delib_res {
             Ok(delib) => {
                 npu_ms = delib.latency_ms;
                 activated_intents = delib.activated_intents.iter().map(|a| a.intent.clone()).collect();
-                let hw = if delib.npu_hardware_active { "XDNA 1 NPU" } else { "ONNX INT8 CPU" };
+                let hw = if cuda_active {
+                    "NVIDIA CUDA Worker"
+                } else if delib.npu_hardware_active {
+                    "XDNA 1 NPU"
+                } else {
+                    "ONNX INT8 CPU"
+                };
                 trace_lines.push(format!(
                     "Stage 1 (Filter • {hw}): `{}` dims ({}) in {:.1} ms",
                     activated_intents.len(),
@@ -2997,7 +3090,11 @@ pub async fn send_chat_prompt(
             Ok((reply, model_used)) => Ok((reply, format!("{model_used} (1st prio)"))),
             Err(first_err) => {
                 let second_res = if second_eng == "NPU_XDNA1" {
-                    answer_via_npu_engine(&ssm_root, ctx_value, &user_text, lang).await
+                    if cuda_active {
+                        answer_via_cuda_worker_engine(&ssm_root, ctx_value, &user_text, lang).await
+                    } else {
+                        answer_via_npu_engine(&ssm_root, ctx_value, &user_text, lang).await
+                    }
                 } else {
                     call_llm(
                         second_eng,
@@ -3131,6 +3228,43 @@ pub fn get_bootstrap_status() -> Result<BootstrapStatus, String> {
 #[tauri::command]
 pub fn set_workspace_root(path: String) -> Result<BootstrapStatus, String> {
     update_workspace_root(path)
+}
+
+#[tauri::command]
+pub fn set_active_ai_framework(framework: String) -> Result<BootstrapStatus, String> {
+    update_active_ai_framework(framework)
+}
+
+#[tauri::command]
+pub async fn get_cuda_runtime_status() -> Result<CudaRuntimeStatus, String> {
+    let ssm_root = resolve_ssm_root();
+    Ok(fetch_cuda_runtime_status(&ssm_root).await)
+}
+
+#[tauri::command]
+pub async fn ensure_cuda_llama_server_binary(app: AppHandle) -> Result<String, String> {
+    install_cuda_llama_server(&app).await
+}
+
+#[tauri::command]
+pub async fn start_cuda_llama_server(
+    app: AppHandle,
+    model_id: String,
+) -> Result<CudaRuntimeStatus, String> {
+    let ssm_root = resolve_ssm_root();
+    launch_cuda_llama_server(&app, &ssm_root, &model_id).await
+}
+
+#[tauri::command]
+pub async fn stop_cuda_llama_server() -> Result<CudaRuntimeStatus, String> {
+    let ssm_root = resolve_ssm_root();
+    halt_cuda_llama_server(&ssm_root).await
+}
+
+#[tauri::command]
+pub async fn run_cuda_worker_benchmark() -> Result<NpuBenchmarkResult, String> {
+    let ssm_root = resolve_ssm_root();
+    exec_cuda_worker_benchmark(&ssm_root).await
 }
 
 #[tauri::command]

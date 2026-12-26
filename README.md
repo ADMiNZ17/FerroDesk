@@ -1,6 +1,6 @@
 # FerroDesk
 
-[![Version](https://img.shields.io/badge/version-v0.1.0-0ea5e9?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v1.1.1-0ea5e9?style=flat-square)](CHANGELOG.md)
 [![Rust + Tauri v2](https://img.shields.io/badge/Rust_%2B_Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=white)](https://v2.tauri.app/)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
 [![Local-First SQLite WAL](https://img.shields.io/badge/SQLite-WAL_Mode-003B57?style=flat-square&logo=sqlite&logoColor=white)](https://www.sqlite.org/wal.html)
@@ -16,10 +16,11 @@
 | Resource | Link | Notes |
 | :--- | :--- | :--- |
 | **Interactive GitHub Pages Portal** | [adminz17.github.io/FerroDesk](https://adminz17.github.io/FerroDesk/) | Download hub, multi-version "What's New", source explorer & learning guide |
-| **First Release — AMD Edition (`v0.1.0`)** | [Releases / v0.1.0](https://github.com/ADMiNZ17/FerroDesk/releases/tag/v0.1.0) | AMD-only `FerroDesk.exe` built with `--no-default-features --features ai-lemonade` |
+| **Latest Release — Dual-Framework AMD + NVIDIA (`v1.1.1`)** | [Releases / v1.1.1](https://github.com/ADMiNZ17/FerroDesk/releases/tag/v1.1.1) | Dual-Framework `FerroDesk.exe` & `Setup.exe` built with `--no-default-features --features ai-lemonade,ai-cuda` |
+| **First Baseline — AMD Edition (`v0.1.0`)** | [Releases / v0.1.0](https://github.com/ADMiNZ17/FerroDesk/releases/tag/v0.1.0) | Initial AMD-only release built with `--no-default-features --features ai-lemonade` |
 | **Source Repository** | [github.com/ADMiNZ17/FerroDesk](https://github.com/ADMiNZ17/FerroDesk) | `git clone https://github.com/ADMiNZ17/FerroDesk.git` |
 
-> **Release Track Notice:** `v0.1.0` ships first as the **AMD Hardware Edition** (`ai-lemonade` — Radeon iGPU + Ryzen AI XDNA 1 NPU). Dedicated **NVIDIA CUDA** (`ai-cuda`) and **Intel OpenVINO** (`ai-openvino`) release tracks follow, merging into the unified online resource downloader in **`v1.0.0`**.
+> **Release Track Notice:** **`v1.1.1` Dual-Framework Edition (AMD + NVIDIA)** is now **LIVE** — shipping ONE unified Windows `FerroDesk.exe` & `Setup.exe` (`--features ai-lemonade,ai-cuda`) that automatically runs **AMD Lemonade / Ryzen AI XDNA 1 NPU** on AMD systems and **NVIDIA CUDA** (`llama-server` auto-downloader, streaming Hugging Face GGUF models, Python `cuda_worker`, and clean-exit VRAM release) on NVIDIA RTX/GTX systems, paired with **Full Non-IT Clean Mode**. **Intel OpenVINO** (`ai-openvino`) and the full 3-vendor online resource manifest follow next.
 
 ---
 
@@ -27,10 +28,9 @@
 
 | Version | Stage | Frameworks / Integrations (`MAJOR`) | Major UI / UX (`MINOR`) | Minor Fix & QoS (`PATCH`) |
 | :--- | :--- | :--- | :--- | :--- |
-| **`v0.1.0`** *(current)* | Multi-Framework Preview | `0` — Standalone modular AI backends via Cargo feature flags prior to `v1.0.0` online merge | `1` — Onboarding Wizard, Hybrid XLSX Studio, City Window Glass UI, Filings, Cashflow/TCC, Assets | `0` — Baseline QoS (GPU idle pause, Non-IT Clean Mode, offscreen curtain buffer) |
-| `v0.1.1` *(planned)* | Patch | — | — | Bug fix, OOXML edge-case, or QoS polish |
-| `v0.2.0` *(planned)* | UI Release | — | Major UI/UX redesign or expanded workflow suite | Baseline QoS for new UI |
-| `v1.0.0` *(planned)* | Unified Release | `1` — Unified OpenVINO + CUDA + Lemonade online resource manifest | Production UI | Hardened release |
+| **`v1.1.1`** *(current)* | Dual-Framework Release | `1` — Unified **AMD Lemonade + NVIDIA CUDA** (`ai-lemonade,ai-cuda`) with `llama-server` auto-downloader, streaming GGUF models & Python `cuda_worker` | `1` — **Full Non-IT Clean Mode**, plain-English model badges, friendly Local AI Engine card, multi-GPU `?` tooltip & live synced model switcher | `1` — Fixed `\bNPU\b` regex false-positive, virtual GPU priority filtering, concise `RTX3080` tag & serialized IPC race fixes |
+| `v0.1.0` *(released)* | AMD Baseline | `0` — Standalone AMD Lemonade / Ryzen AI (`ai-lemonade`) + pluggable Cargo feature flags | `1` — Onboarding Wizard, Hybrid XLSX Studio, City Window Glass UI, Filings, Cashflow/TCC, Assets | `0` — Baseline QoS (GPU idle pause, offscreen curtain buffer, 0-PII hardening) |
+| `v2.0.0` *(planned)* | 3-Vendor Online Merge | `2` — Adds **Intel OpenVINO** (`ai-openvino`) + unified online modular resource manifest & MyInvois API | Expanded multi-profile workflows | Hardened 3-vendor release |
 
 See [CHANGELOG.md](CHANGELOG.md), [docs/releases/README.md](docs/releases/README.md), and [docs/releases/versions.json](docs/releases/versions.json) for full release notes and templates.
 
@@ -141,19 +141,25 @@ Rather than bundling gigabytes of vendor SDKs into every developer build, FerroD
 ```powershell
 # Clone repository
 git clone https://github.com/ADMiNZ17/FerroDesk.git
-cd FerroDesk\Automation\src-tauri
+cd FerroDesk\Automation
 
-# Compile or test each backend independently (Windows PowerShell 5.1)
-cargo build --release --no-default-features --features ai-lemonade   # v0.1.0 AMD Edition
-cargo build --release --no-default-features --features ai-cuda       # Upcoming NVIDIA track
-cargo build --release --no-default-features --features ai-openvino   # Upcoming Intel track
+# Build the live v1.1.1 Dual-Framework (AMD + NVIDIA) Windows NSIS installer
+npx tauri build --bundles nsis --features ai-lemonade,ai-cuda -- --no-default-features
+
+# Or compile/test each Rust backend independently (Windows PowerShell 5.1)
+cd src-tauri
+cargo build --release --no-default-features --features ai-lemonade,ai-cuda # v1.1.1 Dual-Framework (AMD + NVIDIA)
+cargo build --release --no-default-features --features ai-lemonade         # AMD-only (v0.1.0 baseline)
+cargo build --release --no-default-features --features ai-cuda             # NVIDIA CUDA-only
+cargo build --release --no-default-features --features ai-openvino         # Upcoming Intel track
 
 # Default build enables all three adapters
 cargo test --lib
 ```
 
+- **NVIDIA CUDA Native Runtime (`v1.1.1` Live):** `cuda_runtime.rs` auto-downloads `llama-server` into `%LOCALAPPDATA%\FerroDesk\bin\llama-cuda`, streams GGUF models from Hugging Face into `%LOCALAPPDATA%\FerroDesk\models\gguf`, releases VRAM cleanly on app exit, and pairs with the optional Python `cuda_worker` (PyTorch CUDA + ONNX Runtime GPU).
 - **Field Lesson (AMD XDNA 1 NPU vs Radeon 780M iGPU):** 4B-class chat LLMs are not supported on XDNA 1 NPU under Lemonade — route interactive chat inference to GPU/iGPU or Cloud. XDNA 1 excels via **`VitisAIExecutionProvider`** for small INT8/ONNX models (e.g., `multilingual-e5-small` embeddings on the optional Python worker at `http://127.0.0.1:13306`).
-- **Roadmap to `v1.0.0`:** Verified OpenVINO, CUDA, and Lemonade runtime bundles will merge behind an online modular resource downloader driven by `Automation/src-tauri/installer/resources_manifest.json`.
+- **Next Major Milestone:** Adding Intel OpenVINO alongside AMD Lemonade and NVIDIA CUDA behind the online modular resource downloader (`Automation/src-tauri/installer/resources_manifest.example.json`).
 
 References: [AMD Ryzen AI Docs](https://ryzenai.docs.amd.com/) • [NVIDIA CUDA Toolkit](https://developer.nvidia.com/cuda-toolkit) • [Intel OpenVINO GenAI](https://docs.openvino.ai/)
 
@@ -208,9 +214,13 @@ Jump straight into GitHub to **View** or **Modify** any core module directly in 
 | **OOXML Engine** | `Automation/src-tauri/src/excel.rs` | Pure-Rust zero-COM `.xlsx` generator & logo injection | [View](https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/src-tauri/src/excel.rs) | [Edit](https://github.com/ADMiNZ17/FerroDesk/edit/main/Automation/src-tauri/src/excel.rs) |
 | **OOXML Engine** | `Automation/src-tauri/src/xlsx_studio.rs` | Multi-sheet read/write, path guard & DB sync | [View](https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/src-tauri/src/xlsx_studio.rs) | [Edit](https://github.com/ADMiNZ17/FerroDesk/edit/main/Automation/src-tauri/src/xlsx_studio.rs) |
 | **Company Setup** | `Automation/src-tauri/src/company.rs` | Onboarding profile, doc sequences & template sync | [View](https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/src-tauri/src/company.rs) | [Edit](https://github.com/ADMiNZ17/FerroDesk/edit/main/Automation/src-tauri/src/company.rs) |
-| **AI Backend** | `Automation/src-tauri/src/ai_backends/lemonade.rs` | AMD Lemonade / Ryzen AI adapter (`v0.1.0` active) | [View](https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/src-tauri/src/ai_backends/lemonade.rs) | [Edit](https://github.com/ADMiNZ17/FerroDesk/edit/main/Automation/src-tauri/src/ai_backends/lemonade.rs) |
-| **AI Backend** | `Automation/src-tauri/src/ai_backends/cuda.rs` | NVIDIA CUDA adapter (upcoming edition) | [View](https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/src-tauri/src/ai_backends/cuda.rs) | [Edit](https://github.com/ADMiNZ17/FerroDesk/edit/main/Automation/src-tauri/src/ai_backends/cuda.rs) |
+| **CUDA Runtime** | `Automation/src-tauri/src/cuda_runtime.rs` | `llama-server` auto-downloader, GGUF streaming & VRAM exit cleanup | [View](https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/src-tauri/src/cuda_runtime.rs) | [Edit](https://github.com/ADMiNZ17/FerroDesk/edit/main/Automation/src-tauri/src/cuda_runtime.rs) |
+| **AI Backend** | `Automation/src-tauri/src/ai_backends/lemonade.rs` | AMD Lemonade / Ryzen AI adapter (`v1.1.1` Dual-Framework live) | [View](https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/src-tauri/src/ai_backends/lemonade.rs) | [Edit](https://github.com/ADMiNZ17/FerroDesk/edit/main/Automation/src-tauri/src/ai_backends/lemonade.rs) |
+| **AI Backend** | `Automation/src-tauri/src/ai_backends/cuda.rs` | NVIDIA CUDA adapter (`v1.1.1` Dual-Framework live) | [View](https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/src-tauri/src/ai_backends/cuda.rs) | [Edit](https://github.com/ADMiNZ17/FerroDesk/edit/main/Automation/src-tauri/src/ai_backends/cuda.rs) |
 | **AI Backend** | `Automation/src-tauri/src/ai_backends/openvino.rs` | Intel OpenVINO adapter (upcoming edition) | [View](https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/src-tauri/src/ai_backends/openvino.rs) | [Edit](https://github.com/ADMiNZ17/FerroDesk/edit/main/Automation/src-tauri/src/ai_backends/openvino.rs) |
+| **CUDA Worker** | `Automation/cuda_worker/cuda_server.py` | Python PyTorch CUDA & ONNX Runtime GPU worker | [View](https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/cuda_worker/cuda_server.py) | [Edit](https://github.com/ADMiNZ17/FerroDesk/edit/main/Automation/cuda_worker/cuda_server.py) |
+| **CUDA Worker** | `Automation/cuda_worker/setup_cuda_worker.ps1` | PowerShell venv setup for PyTorch CUDA + ORT GPU | [View](https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/cuda_worker/setup_cuda_worker.ps1) | [Edit](https://github.com/ADMiNZ17/FerroDesk/edit/main/Automation/cuda_worker/setup_cuda_worker.ps1) |
+| **Frontend UI** | `Automation/src/lib/hardwareUi.ts` | Hardware-adaptive compatibility scoring & Non-IT Clean Mode helpers | [View](https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/src/lib/hardwareUi.ts) | [Edit](https://github.com/ADMiNZ17/FerroDesk/edit/main/Automation/src/lib/hardwareUi.ts) |
 | **Frontend UI** | `Automation/src/App.tsx` | App shell, boot splash, onboarding & routing | [View](https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/src/App.tsx) | [Edit](https://github.com/ADMiNZ17/FerroDesk/edit/main/Automation/src/App.tsx) |
 | **Frontend UI** | `Automation/src/components/OnboardingWizard.tsx` | 4-step first-timer setup & backup restore wizard | [View](https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/src/components/OnboardingWizard.tsx) | [Edit](https://github.com/ADMiNZ17/FerroDesk/edit/main/Automation/src/components/OnboardingWizard.tsx) |
 | **Frontend UI** | `Automation/src/views/XlsxStudioView.tsx` | Hybrid XLSX Studio workspace & Excel sync toolbar | [View](https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/src/views/XlsxStudioView.tsx) | [Edit](https://github.com/ADMiNZ17/FerroDesk/edit/main/Automation/src/views/XlsxStudioView.tsx) |
@@ -246,10 +256,10 @@ npm run tauri dev
 - **100% Data Sovereignty:** Customer records, quotations, invoices, cashflow ledgers, and receipts live on your hardware in open SQLite and standard `.xlsx` files — zero vendor lock-in and zero forced cloud uploads.
 - **Zero Monthly SaaS Fees:** Own your business automation toolchain outright without per-seat or recurring subscription creep.
 - **Malaysia SSM & 7-Year LHDN TCC Readiness:** Receipts link directly to ledger entries under `Database/receipts/` to support 7-year statutory retention, Form B summaries, Schedule 3 Capital Allowances, and TCC checks.
-- **Clear Roadmap (`v0.1.0` → `v1.0.0`):**
-  - **`v0.1.0` (Current):** Clean modular baseline with standalone AI Cargo feature flags, 4-step onboarding, Hybrid XLSX Studio, and ethical two-mode installer/uninstaller.
-  - **`v0.2.0` (Planned):** Expanded UI/UX dashboards and multi-profile workflows.
-  - **`v1.0.0` (Planned):** Unified online modular resource downloader merging verified OpenVINO, CUDA, and Lemonade runtime bundles.
+- **Clear Roadmap (`v0.1.0` → `v1.1.1` → `v2.0.0`):**
+  - **`v0.1.0` (Released):** Clean AMD baseline with standalone AI Cargo feature flags, 4-step onboarding, Hybrid XLSX Studio, and ethical two-mode installer/uninstaller.
+  - **`v1.1.1` (Current):** Dual-Framework Edition (AMD Lemonade + NVIDIA CUDA), native `llama-server` & GGUF downloaders, Python `cuda_worker`, Full Non-IT Clean Mode, multi-GPU tooltip, and hardware/IPC QoS fixes.
+  - **`v2.0.0` (Planned):** Unified 3-vendor online modular resource downloader adding Intel OpenVINO alongside AMD Lemonade & NVIDIA CUDA, plus direct MyInvois e-Invoice API integration.
 
 ---
 

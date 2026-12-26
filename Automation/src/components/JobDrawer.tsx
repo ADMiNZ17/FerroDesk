@@ -18,6 +18,7 @@ interface JobDrawerProps {
   activeJob: JobProgressEvent | null;
   recentJobs: BackgroundJobRecord[];
   testingMode: boolean;
+  localAcceleratorTag?: string;
   onTriggerTest: (jobType: string, accelerator: string) => void;
 }
 
@@ -27,6 +28,7 @@ export const JobDrawer: React.FC<JobDrawerProps> = ({
   activeJob,
   recentJobs,
   testingMode,
+  localAcceleratorTag = "CUDA_GPU",
   onTriggerTest,
 }) => {
   if (!open) return null;
@@ -107,7 +109,7 @@ export const JobDrawer: React.FC<JobDrawerProps> = ({
               <button
                 type="button"
                 disabled={isRunning}
-                onClick={() => onTriggerTest("AI_ANALYSIS", "NPU_XDNA1")}
+                onClick={() => onTriggerTest("AI_ANALYSIS", localAcceleratorTag)}
                 className="surface-elevated flex flex-col items-start gap-1.5 rounded-xl p-3 text-left transition-colors hover:border-emerald-500/50 disabled:opacity-50"
               >
                 <div className="flex items-center gap-1.5 text-emerald-500">

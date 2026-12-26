@@ -32,12 +32,19 @@ import {
   removeCompanyLogo,
   restoreExistingWorkspace,
   saveCompanySetup,
+  setActiveAiFramework,
   setWorkspaceRoot,
   subscribeJobProgress,
   syncWorkspaceDatabase,
   triggerBackgroundJob,
   uploadCompanyLogo,
 } from "./lib/tauri";
+import {
+  classifyGpus,
+  getFrameworkUiProfile,
+  resolveEffectiveFramework,
+  type FrameworkId,
+} from "./lib/hardwareUi";
 import type {
   ActivityState,
   AppPreferences,
@@ -161,6 +168,8 @@ export const App: React.FC = () => {
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
   const [hardwareReport, setHardwareReport] =
     useState<SystemHardwareReport | null>(null);
+  const [selectedAiFramework, setSelectedAiFramework] =
+    useState<FrameworkId>("CLOUD_ONLY");
   const [initialCompanyProfile, setInitialCompanyProfile] =
     useState<CompanyProfile | null>(null);
   const [setupWizardOpen, setSetupWizardOpen] = useState(false);
@@ -397,6 +406,33 @@ export const App: React.FC = () => {
     setHardwareReport(hw);
   }, []);
 
+  useEffect(() => {
+    setSelectedAiFramework(
+      resolveEffectiveFramework(bootstrap?.active_ai_framework, hardwareReport)
+    );
+  }, [bootstrap?.active_ai_framework, hardwareReport]);
+
+  const handleFrameworkChange = useCallback(
+    async (fwId: string) => {
+      const resolved = resolveEffectiveFramework(fwId, hardwareReport);
+      setSelectedAiFramework(resolved);
+      setBootstrap((prev) =>
+        prev ? { ...prev, active_ai_framework: resolved } : prev
+      );
+      try {
+        const updated = await setActiveAiFramework(resolved);
+        setBootstrap(updated);
+        setSelectedAiFramework(
+          resolveEffectiveFramework(updated.active_ai_framework, hardwareReport)
+        );
+        setAiSettingsVersion((v) => v + 1);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : String(err), true);
+      }
+    },
+    [hardwareReport, notify]
+  );
+
   const handleCompleteOnboarding = useCallback(
     async (payload: CompanySetupSubmitPayload) => {
       await saveCompanySetup(payload);
@@ -497,13 +533,16 @@ export const App: React.FC = () => {
     dashboard?.company.company_name?.trim() ||
     initialCompanyProfile?.company_name?.trim() ||
     "FerroDesk";
+  const activeAiFramework = selectedAiFramework;
+  const primaryGpu = classifyGpus(hardwareReport).primary;
+  const activeFwProfile = getFrameworkUiProfile(activeAiFramework, hardwareReport);
   const hardwareSummary = hardwareReport
     ? `${hardwareReport.cpu_name.split(" ").slice(0, 3).join(" ")} • ${
-        hardwareReport.gpus[0]?.name ?? `${hardwareReport.ram_gb.toFixed(0)} GB RAM`
+        primaryGpu?.name ?? `${hardwareReport.ram_gb.toFixed(0)} GB RAM`
       }`
     : undefined;
   const acceleratorStatus = hardwareReport
-    ? `${hardwareReport.recommended_framework} Ready`
+    ? `${activeFwProfile.id} Ready`
     : undefined;
 
   // 1. Startup Splash Screen
@@ -701,6 +740,8 @@ export const App: React.FC = () => {
                   qosMode={prefs.qosMode}
                   reducedMotion={prefs.reducedMotion}
                   aiSettingsVersion={aiSettingsVersion}
+                  hardwareReport={hardwareReport}
+                  activeAiFramework={activeAiFramework}
                   onTriggerTest={(jt, acc) => void handleTriggerTest(jt, acc)}
                   onOpenSettings={() => setActiveSection("settings")}
                   onNotify={(msg, isErr) => notify(msg, isErr)}
@@ -716,11 +757,8 @@ export const App: React.FC = () => {
                   onOpenWhatsNew={() => setWhatsNewOpen(true)}
                   hardwareReport={hardwareReport}
                   onRescanHardware={handleRescanHardware}
-                  activeAiFramework={
-                    bootstrap?.active_ai_framework ??
-                    hardwareReport?.recommended_framework ??
-                    "CLOUD_ONLY"
-                  }
+                  activeAiFramework={activeAiFramework}
+                  onFrameworkChange={handleFrameworkChange}
                   appVersion={appVersion}
                 />
               )}
@@ -770,6 +808,7 @@ export const App: React.FC = () => {
         activeJob={activeJob}
         recentJobs={recentJobs}
         testingMode={prefs.testingMode}
+        localAcceleratorTag={activeFwProfile.primaryAcceleratorTag}
         onTriggerTest={(jt, acc) => void handleTriggerTest(jt, acc)}
       />
 

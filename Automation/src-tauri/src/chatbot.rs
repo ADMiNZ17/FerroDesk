@@ -1392,9 +1392,28 @@ pub async fn call_llm(
         return Ok((unwrap_accidental_json_to_markdown(&reply), cloud_model.to_string()));
     }
 
-    // Local AMD Lemonade Server (OpenAI-compatible endpoint)
+    // Local OpenAI-compatible inference server (CUDA llama-server / Ollama / AMD Lemonade Server)
     let lemonade_model = normalize_lemonade_model_id(local_agent_id);
     let url = format!("{}/chat/completions", local_endpoint.trim_end_matches('/'));
+    let is_cuda_mode = {
+        #[cfg(all(feature = "ai-cuda", not(feature = "ai-lemonade")))]
+        {
+            true
+        }
+        #[cfg(not(all(feature = "ai-cuda", not(feature = "ai-lemonade"))))]
+        {
+            crate::workspace::get_bootstrap_status()
+                .map(|st| st.active_ai_framework.eq_ignore_ascii_case("CUDA_NVIDIA"))
+                .unwrap_or(false)
+        }
+    };
+    let offline_err = || {
+        if is_cuda_mode {
+            format!("Local CUDA server offline at {local_endpoint}. Download a GGUF model and click 'Start CUDA Server' in Settings, or switch to Cloud AI.")
+        } else {
+            format!("Local Lemonade Server offline at {local_endpoint}. Switch to Cloud AI or start 'LemonadeServer.exe' / check 'lemonade status'.")
+        }
+    };
     let trimmed_history = trim_history_for_token_budget(system_prompt, history, user_prompt, 2100, 500);
     let mut msgs = vec![json!({ "role": "system", "content": system_prompt })];
     for (role, content) in trimmed_history {
@@ -1412,7 +1431,7 @@ pub async fn call_llm(
         }))
         .send()
         .await
-        .map_err(|_| format!("Local Lemonade Server offline at {local_endpoint}. Switch to Cloud AI or start 'LemonadeServer.exe' / check 'lemonade status'."))?;
+        .map_err(|_| offline_err())?;
 
     let mut status = resp.status();
     let mut text_body = resp.text().await.unwrap_or_default();
@@ -1436,19 +1455,24 @@ pub async fn call_llm(
             }))
             .send()
             .await
-            .map_err(|_| format!("Local Lemonade Server offline at {local_endpoint}. Switch to Cloud AI or start 'LemonadeServer.exe' / check 'lemonade status'."))?;
+            .map_err(|_| offline_err())?;
         status = retry_resp.status();
         text_body = retry_resp.text().await.unwrap_or_default();
     }
 
     if !status.is_success() {
-        return Err(format!("Lemonade Server HTTP {status}: {text_body}"));
+        let server_label = if is_cuda_mode {
+            "CUDA llama-server"
+        } else {
+            "Lemonade Server"
+        };
+        return Err(format!("{server_label} HTTP {status}: {text_body}"));
     }
 
     let val: Value = serde_json::from_str(&text_body).map_err(|e| e.to_string())?;
     let reply = val["choices"][0]["message"]["content"]
         .as_str()
-        .ok_or_else(|| "Local Lemonade returned no text.".to_string())?
+        .ok_or_else(|| "Local inference server returned no text.".to_string())?
         .trim()
         .to_string();
     Ok((unwrap_accidental_json_to_markdown(&reply), lemonade_model.to_string()))

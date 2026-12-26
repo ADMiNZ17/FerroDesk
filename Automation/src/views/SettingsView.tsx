@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   PolarAngleAxis,
   PolarGrid,
@@ -23,18 +23,21 @@ import {
   FlaskConical,
   Gauge,
   HardDrive,
+  HelpCircle,
   KeyRound,
   LampDesk,
   Loader2,
   MapPin,
   Moon,
   Palette,
+  Play,
   Radio,
   RefreshCw,
   Save,
   Search,
   SlidersHorizontal,
   Sparkles,
+  Square,
   Sun,
   Sunrise,
   Sunset,
@@ -45,18 +48,31 @@ import {
 } from "lucide-react";
 import {
   deleteLemonadeModel,
+  ensureCudaLlamaServerBinary,
   fetchAiSettings,
   fetchNpuStatus,
   getCompiledAiFrameworks,
+  getCudaRuntimeStatus,
   listLemonadeModels,
   LOCAL_AGENT_PROFILES,
   probeAiFramework,
   probeLemonadeServer,
   pullLemonadeModel,
+  runCudaWorkerBenchmark,
   runNpuBenchmark,
   saveAiSettings,
+  startCudaLlamaServer,
+  stopCudaLlamaServer,
   subscribeLemonadeModelProgress,
 } from "../lib/tauri";
+import {
+  classifyGpus,
+  getCompiledFrameworkIds,
+  getFrameworkUiProfile,
+  getModelHardwareMeta,
+  hasRealNpu,
+  resolveEffectiveFramework,
+} from "../lib/hardwareUi";
 import {
   fetchLiveWeatherAndTime,
   PRESET_CITIES,
@@ -69,6 +85,7 @@ import type {
   AiFrameworkStatus,
   AiSettingsView,
   AppPreferences,
+  CudaRuntimeStatus,
   CurtainColor,
   FontSizeScale,
   LemonadeModelProgressEvent,
@@ -95,6 +112,7 @@ interface SettingsViewProps {
   hardwareReport?: SystemHardwareReport | null;
   onRescanHardware?: () => Promise<void>;
   activeAiFramework?: string;
+  onFrameworkChange?: (framework: string) => void | Promise<void>;
   appVersion?: string;
 }
 
@@ -221,12 +239,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   hardwareReport,
   onRescanHardware,
   activeAiFramework,
-  appVersion = "0.1.0",
+  onFrameworkChange,
+  appVersion = "1.1.1",
 }) => {
   const isDark = preferences.theme === "dark";
+  const isDev = preferences.testingMode;
   const [rescanningHw, setRescanningHw] = useState(false);
-  const [selectedFramework, setSelectedFramework] = useState<string>(
-    activeAiFramework || hardwareReport?.recommended_framework || "CLOUD_ONLY"
+  const [selectedFramework, setSelectedFramework] = useState<string>(() =>
+    resolveEffectiveFramework(activeAiFramework, hardwareReport)
   );
   const [compiledFrameworks, setCompiledFrameworks] = useState<string[]>([]);
   const [frameworkProbe, setFrameworkProbe] = useState<AiFrameworkStatus | null>(
@@ -235,12 +255,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [probingFramework, setProbingFramework] = useState(false);
 
   useEffect(() => {
-    if (activeAiFramework) {
-      setSelectedFramework(activeAiFramework);
-    } else if (hardwareReport?.recommended_framework) {
-      setSelectedFramework(hardwareReport.recommended_framework);
-    }
-  }, [activeAiFramework, hardwareReport?.recommended_framework]);
+    setSelectedFramework(
+      resolveEffectiveFramework(activeAiFramework, hardwareReport)
+    );
+  }, [activeAiFramework, hardwareReport]);
 
   useEffect(() => {
     void getCompiledAiFrameworks()
@@ -253,7 +271,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setRescanningHw(true);
     try {
       await onRescanHardware();
-      onNotify("Hardware & AI runtime check updated.");
+      onNotify(
+        isDev
+          ? "Hardware & AI runtime check updated."
+          : "AI readiness check updated."
+      );
     } catch (error) {
       onNotify(error instanceof Error ? error.message : String(error), true);
     } finally {
@@ -267,6 +289,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     try {
       const res = await probeAiFramework(fwId);
       setFrameworkProbe(res);
+      if (fwId === "CUDA_NVIDIA") {
+        await refreshCudaRuntime();
+      }
       onNotify(res.message, !res.online && fwId !== "CLOUD_ONLY");
     } catch (error) {
       onNotify(error instanceof Error ? error.message : String(error), true);
@@ -289,6 +314,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [probing, setProbing] = useState(false);
   const [savingAi, setSavingAi] = useState(false);
 
+  // Race-free model selection & serialized save refs
+  const selectSeqRef = useRef(0);
+  const pendingModelRef = useRef<string | null>(null);
+  const lastRequestedModelRef = useRef<string | null>(null);
+  const saveChainRef = useRef<Promise<void>>(Promise.resolve());
+
   const [catalogMap, setCatalogMap] = useState<Record<string, LemonadeModelStatus>>({});
   const [catalogOnline, setCatalogOnline] = useState(false);
   const [catalogLoading, setCatalogLoading] = useState(false);
@@ -302,6 +333,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [npuStatus, setNpuStatus] = useState<NpuStatusInfo | null>(null);
   const [npuBench, setNpuBench] = useState<NpuBenchmarkResult | null>(null);
   const [npuTesting, setNpuTesting] = useState(false);
+
+  // Phase 2: Managed NVIDIA CUDA Runtime state
+  const [cudaRuntime, setCudaRuntime] = useState<CudaRuntimeStatus | null>(null);
+  const [cudaEngineBusy, setCudaEngineBusy] = useState<
+    "installing" | "starting" | "stopping" | null
+  >(null);
+  const [runtimeProgress, setRuntimeProgress] =
+    useState<LemonadeModelProgressEvent | null>(null);
+  const [cudaBench, setCudaBench] = useState<NpuBenchmarkResult | null>(null);
+  const [cudaTesting, setCudaTesting] = useState(false);
+  const [cleanHealthResult, setCleanHealthResult] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
 
   // Live City Scenery & Custom City Search state
   const scenery = preferences.windowScenery;
@@ -361,6 +406,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   }, []);
 
+  const refreshCudaRuntime = useCallback(async () => {
+    try {
+      const status = await getCudaRuntimeStatus();
+      setCudaRuntime(status);
+      if (status.llama_server_running) {
+        setCatalogOnline(true);
+      }
+    } catch {
+      // Keep quiet if command unavailable on non-CUDA builds
+    }
+  }, []);
+
   const refreshCatalog = useCallback(async (endpointUrl: string) => {
     setCatalogLoading(true);
     try {
@@ -378,24 +435,99 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   }, []);
 
+  const persistSelectedModel = useCallback(
+    (
+      modelId: string,
+      base: {
+        active_engine: string;
+        local_endpoint: string;
+        cloud_provider: string;
+        cloud_model: string;
+      }
+    ): Promise<void> => {
+      const reqId = ++selectSeqRef.current;
+      const next = saveChainRef.current.then(async () => {
+        if (reqId !== selectSeqRef.current) return;
+        try {
+          const saved = await saveAiSettings({
+            active_engine: base.active_engine,
+            local_endpoint: base.local_endpoint,
+            local_agent_id: modelId,
+            cloud_provider: base.cloud_provider,
+            cloud_model: base.cloud_model,
+            new_api_token: null,
+            clear_api_token: false,
+          });
+          if (reqId !== selectSeqRef.current) return;
+          setSettings(saved);
+          onAiSettingsSaved?.(saved);
+        } catch (error) {
+          if (reqId === selectSeqRef.current) {
+            lastRequestedModelRef.current = null;
+            onNotify(
+              error instanceof Error ? error.message : String(error),
+              true
+            );
+          }
+        }
+      });
+      saveChainRef.current = next.catch(() => {});
+      return next;
+    },
+    [onAiSettingsSaved, onNotify]
+  );
+
   useEffect(() => {
+    let cancelled = false;
     void refreshNpu();
     void fetchAiSettings()
       .then((s) => {
+        if (cancelled) return;
         setSettings(s);
         setActiveEngine(s.active_engine);
         setLocalEndpoint(s.local_endpoint);
-        setLocalAgentId(s.local_agent_id);
         setCloudProvider(s.cloud_provider);
         setCloudModel(s.cloud_model);
         void refreshCatalog(s.local_endpoint);
+
+        const preMountPick = pendingModelRef.current;
+        if (preMountPick) {
+          pendingModelRef.current = null;
+          setLocalAgentId(preMountPick);
+          lastRequestedModelRef.current = preMountPick;
+          if (preMountPick !== s.local_agent_id) {
+            void persistSelectedModel(preMountPick, {
+              active_engine: s.active_engine,
+              local_endpoint: s.local_endpoint,
+              cloud_provider: s.cloud_provider,
+              cloud_model: s.cloud_model,
+            });
+          }
+        } else {
+          setLocalAgentId(s.local_agent_id);
+          lastRequestedModelRef.current = s.local_agent_id;
+        }
       })
       .catch(() => {});
-  }, [refreshCatalog, refreshNpu]);
+    return () => {
+      cancelled = true;
+    };
+  }, [persistSelectedModel, refreshCatalog, refreshNpu]);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     void subscribeLemonadeModelProgress((ev) => {
+      if (ev.model_id === "__cuda_runtime__") {
+        setRuntimeProgress(ev);
+        if (ev.status === "SUCCEEDED") {
+          setCudaEngineBusy(null);
+          void refreshCudaRuntime();
+        } else if (ev.status === "FAILED") {
+          setCudaEngineBusy(null);
+          onNotify(ev.detail, true);
+        }
+        return;
+      }
       setDownloadProgress(ev);
       if (ev.status === "SUCCEEDED") {
         setDownloadingId(null);
@@ -409,11 +541,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     return () => {
       unlisten?.();
     };
-  }, [onNotify]);
+  }, [onNotify, refreshCudaRuntime]);
 
   const selectedAgent =
     LOCAL_AGENT_PROFILES.find((a) => a.id === localAgentId) ??
     LOCAL_AGENT_PROFILES[0];
+
+  const gpuInventory = classifyGpus(hardwareReport);
+  const fwProfile = getFrameworkUiProfile(selectedFramework, hardwareReport);
+  const selectedModelMeta = getModelHardwareMeta(
+    selectedAgent,
+    selectedFramework,
+    hardwareReport
+  );
+  const npuDetected = hasRealNpu(hardwareReport);
+
+  useEffect(() => {
+    if (fwProfile.usesCuda) {
+      void refreshCudaRuntime();
+      void refreshCatalog(settings?.local_endpoint ?? fwProfile.defaultEndpoint);
+    }
+  }, [fwProfile.usesCuda, fwProfile.defaultEndpoint, settings?.local_endpoint, refreshCudaRuntime, refreshCatalog]);
 
   const spiderData = [
     { axis: "Speed", agent: selectedAgent.ratings.speed, baseline: BASELINE_RATINGS.speed },
@@ -432,9 +580,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleProbe = async () => {
     setProbing(true);
     try {
-      const res = await probeLemonadeServer(localEndpoint);
-      setProbe(res);
-      await refreshCatalog(localEndpoint);
+      if (fwProfile.usesCuda || fwProfile.usesOpenVino) {
+        const fwRes = await probeAiFramework(selectedFramework, localEndpoint);
+        setFrameworkProbe(fwRes);
+        setProbe({
+          online: fwRes.online,
+          endpoint: fwRes.endpoint,
+          models: fwRes.models,
+          message: fwRes.message,
+        });
+        setCatalogOnline(fwRes.online);
+        await refreshCatalog(localEndpoint);
+        if (fwProfile.usesCuda) {
+          await refreshCudaRuntime();
+        }
+      } else {
+        const res = await probeLemonadeServer(localEndpoint);
+        setProbe(res);
+        await refreshCatalog(localEndpoint);
+      }
     } finally {
       setProbing(false);
     }
@@ -454,6 +618,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       const msg = await pullLemonadeModel(modelId);
       onNotify(msg);
       await refreshCatalog(localEndpoint);
+      if (fwProfile.usesCuda) {
+        await refreshCudaRuntime();
+      }
     } catch (error) {
       onNotify(error instanceof Error ? error.message : String(error), true);
     } finally {
@@ -472,10 +639,171 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       const msg = await deleteLemonadeModel(modelId);
       onNotify(msg);
       await refreshCatalog(localEndpoint);
+      if (fwProfile.usesCuda) {
+        await refreshCudaRuntime();
+      }
     } catch (error) {
       onNotify(error instanceof Error ? error.message : String(error), true);
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const handleCleanHealthCheck = async () => {
+    setProbing(true);
+    try {
+      let isOnline = false;
+      if (fwProfile.usesCuda) {
+        const [fwRes, rt] = await Promise.all([
+          probeAiFramework(selectedFramework, localEndpoint),
+          getCudaRuntimeStatus().catch(() => null),
+        ]);
+        if (rt) setCudaRuntime(rt);
+        isOnline = fwRes.online || Boolean(rt?.llama_server_running);
+        await refreshCatalog(localEndpoint);
+      } else if (fwProfile.id !== "CLOUD_ONLY") {
+        const res = await probeLemonadeServer(localEndpoint);
+        isOnline = res.online;
+        await refreshCatalog(localEndpoint);
+      }
+      if (fwProfile.id === "CLOUD_ONLY") {
+        setCleanHealthResult({
+          ok: true,
+          text: "Cloud AI mode is ready. Add your API token below to start chatting.",
+        });
+      } else if (isOnline) {
+        setCleanHealthResult({
+          ok: true,
+          text: "Local AI is active and responding normally.",
+        });
+      } else if (totalStorageGb > 0) {
+        setCleanHealthResult({
+          ok: false,
+          text: "Local AI model is ready — click Start Local AI to activate it.",
+        });
+      } else {
+        setCleanHealthResult({
+          ok: false,
+          text: "Local AI is currently offline. Download a Recommended model above to begin.",
+        });
+      }
+    } catch {
+      setCleanHealthResult({
+        ok: false,
+        text: "Local AI is currently offline. Download a model above or add a Cloud API token.",
+      });
+    } finally {
+      setProbing(false);
+    }
+  };
+
+  const handleInstallCudaEngine = async () => {
+    if (cudaEngineBusy) return;
+    setCudaEngineBusy("installing");
+    setRuntimeProgress({
+      model_id: "__cuda_runtime__",
+      status: "DOWNLOADING",
+      progress_pct: 2,
+      detail: isDev
+        ? "Downloading NVIDIA CUDA llama-server engine..."
+        : "Setting up Local AI Engine...",
+    });
+    try {
+      const msg = await ensureCudaLlamaServerBinary();
+      onNotify(isDev ? msg : "Local AI Engine is installed and ready.");
+      await refreshCudaRuntime();
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : String(error), true);
+    } finally {
+      setCudaEngineBusy(null);
+    }
+  };
+
+  const handleSelectModel = (modelId: string) => {
+    setLocalAgentId(modelId);
+    if (!settings) {
+      pendingModelRef.current = modelId;
+      lastRequestedModelRef.current = modelId;
+      return;
+    }
+    if (lastRequestedModelRef.current === modelId) return;
+    lastRequestedModelRef.current = modelId;
+    void persistSelectedModel(modelId, {
+      active_engine: activeEngine,
+      local_endpoint: localEndpoint.trim() || settings.local_endpoint,
+      cloud_provider: cloudProvider,
+      cloud_model: cloudModel.trim() || settings.cloud_model,
+    });
+  };
+
+  const handleStartCudaServer = async () => {
+    if (cudaEngineBusy) return;
+    const hasCatalogEntries = Object.keys(catalogMap).length > 0;
+    if (hasCatalogEntries && !catalogMap[localAgentId]?.downloaded) {
+      onNotify(
+        `Model "${selectedAgent.name}" is not downloaded yet. Click Download on the model card first.`,
+        true
+      );
+      return;
+    }
+    setCudaEngineBusy("starting");
+    try {
+      const status = await startCudaLlamaServer(localAgentId);
+      setCudaRuntime(status);
+      lastRequestedModelRef.current = localAgentId;
+      await persistSelectedModel(localAgentId, {
+        active_engine: activeEngine,
+        local_endpoint:
+          localEndpoint.trim() ||
+          settings?.local_endpoint ||
+          fwProfile.defaultEndpoint,
+        cloud_provider: cloudProvider,
+        cloud_model:
+          cloudModel.trim() || settings?.cloud_model || "gemini-2.5-flash",
+      });
+      onNotify(
+        isDev
+          ? status.message || `CUDA Server started with ${localAgentId}.`
+          : `Local AI started with ${selectedAgent.name}.`
+      );
+      await refreshCatalog(localEndpoint);
+      await refreshCudaRuntime();
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : String(error), true);
+    } finally {
+      setCudaEngineBusy(null);
+    }
+  };
+
+  const handleStopCudaServer = async () => {
+    if (cudaEngineBusy) return;
+    setCudaEngineBusy("stopping");
+    try {
+      const status = await stopCudaLlamaServer();
+      setCudaRuntime(status);
+      onNotify(
+        isDev ? status.message || "CUDA Server stopped." : "Local AI stopped."
+      );
+      await refreshCatalog(localEndpoint);
+      await refreshCudaRuntime();
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : String(error), true);
+    } finally {
+      setCudaEngineBusy(null);
+    }
+  };
+
+  const handleCudaBenchmark = async () => {
+    setCudaTesting(true);
+    try {
+      const res = await runCudaWorkerBenchmark();
+      setCudaBench(res);
+      await refreshCudaRuntime();
+      onNotify(res.message);
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : String(error), true);
+    } finally {
+      setCudaTesting(false);
     }
   };
 
@@ -496,26 +824,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleSaveAi = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingAi(true);
-    try {
-      const saved = await saveAiSettings({
-        active_engine: activeEngine,
-        local_endpoint: localEndpoint.trim(),
-        local_agent_id: localAgentId,
-        cloud_provider: cloudProvider,
-        cloud_model: cloudModel.trim(),
-        new_api_token: newToken.trim() ? newToken.trim() : null,
-        clear_api_token: clearToken,
-      });
-      setSettings(saved);
-      setNewToken("");
-      setClearToken(false);
-      onAiSettingsSaved?.(saved);
-      onNotify("AI settings saved securely to SQLite.");
-    } catch (error) {
-      onNotify(error instanceof Error ? error.message : String(error), true);
-    } finally {
-      setSavingAi(false);
-    }
+    const reqId = ++selectSeqRef.current;
+    lastRequestedModelRef.current = localAgentId;
+    const payload = {
+      active_engine: activeEngine,
+      local_endpoint: localEndpoint.trim(),
+      local_agent_id: localAgentId,
+      cloud_provider: cloudProvider,
+      cloud_model: cloudModel.trim(),
+      new_api_token: newToken.trim() ? newToken.trim() : null,
+      clear_api_token: clearToken,
+    };
+    const next = saveChainRef.current.then(async () => {
+      try {
+        const saved = await saveAiSettings(payload);
+        if (reqId === selectSeqRef.current) {
+          setSettings(saved);
+          onAiSettingsSaved?.(saved);
+        }
+        setNewToken("");
+        setClearToken(false);
+        onNotify("AI settings saved securely to SQLite.");
+      } catch (error) {
+        onNotify(error instanceof Error ? error.message : String(error), true);
+      } finally {
+        setSavingAi(false);
+      }
+    });
+    saveChainRef.current = next.catch(() => {});
+    await next;
   };
 
   return (
@@ -529,10 +866,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <div>
               <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                App Setup, Hardware &amp; Version
+                {isDev ? "App Setup, Hardware & Version" : "App Setup & Version"}
               </h3>
               <p className="text-xs text-[var(--text-muted)]">
-                Re-open company branding setup, inspect live hardware recommendations, or review release notes
+                {isDev
+                  ? "Re-open company branding setup, inspect live hardware recommendations, or review release notes"
+                  : "Re-open company branding setup, check AI readiness, or review release notes"}
               </p>
             </div>
           </div>
@@ -564,7 +903,52 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* Live Hardware Check & AI Framework Summary */}
+        {/* Clean Non-IT AI Readiness vs Developer Hardware Check & AI Framework Summary */}
+        {!isDev ? (
+          <div className="surface-elevated flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                  <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+                  AI Readiness
+                </span>
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
+                    fwProfile.id !== "CLOUD_ONLY"
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300"
+                      : "border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300"
+                  }`}
+                >
+                  {fwProfile.id !== "CLOUD_ONLY"
+                    ? "Local AI Ready"
+                    : "Cloud AI Mode"}
+                </span>
+              </div>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                {fwProfile.id !== "CLOUD_ONLY"
+                  ? "Your computer is ready to run private, offline AI models locally with zero cloud fees."
+                  : "Cloud AI mode is active. Connect an API token below to use the AI Assistant."}
+              </p>
+            </div>
+            {onRescanHardware && (
+              <button
+                type="button"
+                disabled={rescanningHw}
+                onClick={() => void handleRescanHardware()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11px] font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--border-active)] hover:text-[var(--text-primary)] disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-3 w-3 ${
+                    rescanningHw && !preferences.reducedMotion
+                      ? "animate-spin"
+                      : ""
+                  }`}
+                />
+                {rescanningHw ? "Checking..." : "Re-Scan"}
+              </button>
+            )}
+          </div>
+        ) : (
         <div className="surface-elevated space-y-3 rounded-xl p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -620,21 +1004,71 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </p>
               </div>
               <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  GPU
-                </p>
+                <div className="flex items-center justify-between gap-1">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    GPU{gpuInventory.physical.length > 1 ? ` (${gpuInventory.physical.length})` : ""}
+                  </p>
+                  {gpuInventory.all.length > 0 && (
+                    <div className="group relative inline-flex items-center">
+                      <button
+                        type="button"
+                        aria-label="Show all detected GPUs"
+                        className="inline-flex h-4 w-4 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-sky-500/15 hover:text-sky-400"
+                      >
+                        <HelpCircle className="h-3.5 w-3.5" />
+                      </button>
+                      <div className="pointer-events-none invisible absolute right-0 top-full z-40 mt-1.5 w-72 rounded-xl border border-[var(--border-subtle)] bg-slate-950/95 p-3 text-left text-[11px] text-slate-100 opacity-0 shadow-2xl backdrop-blur-md transition-all duration-150 group-hover:visible group-hover:opacity-100">
+                        <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-sky-400">
+                          Detected GPUs ({gpuInventory.physical.length} Physical)
+                        </p>
+                        <div className="space-y-1.5">
+                          {gpuInventory.physical.map((gpu, idx) => (
+                            <div
+                              key={`${gpu.name}-${idx}`}
+                              className="rounded-lg bg-white/5 px-2 py-1.5"
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="font-mono-num text-[10px] font-bold text-emerald-400">
+                                  GPU{idx} • {gpu.role}
+                                </span>
+                                <span className="font-mono-num text-[10px] text-slate-300">
+                                  {gpu.vramLabel}
+                                </span>
+                              </div>
+                              <p className="mt-0.5 truncate text-[11px] font-medium text-white">
+                                {gpu.name}
+                              </p>
+                            </div>
+                          ))}
+                          {gpuInventory.virtual.length > 0 && (
+                            <div className="border-t border-white/10 pt-1.5">
+                              <p className="mb-1 text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+                                Virtual Display Adapters ({gpuInventory.virtual.length})
+                              </p>
+                              {gpuInventory.virtual.map((gpu, idx) => (
+                                <p
+                                  key={`virt-${gpu.name}-${idx}`}
+                                  className="truncate text-[10px] text-slate-400"
+                                >
+                                  • {gpu.name}
+                                </p>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
                 <p
                   className="mt-0.5 truncate text-xs font-semibold text-[var(--text-primary)]"
-                  title={hardwareReport.gpus[0]?.name}
+                  title={gpuInventory.primary?.name}
                 >
-                  {hardwareReport.gpus[0]?.name ?? "Standard Display"}
+                  {gpuInventory.primary?.name ?? "Standard Display"}
                 </p>
                 <p className="font-mono-num text-[10px] text-[var(--text-muted)]">
-                  {hardwareReport.gpus[0]?.vram_mb
-                    ? hardwareReport.gpus[0].vram_mb >= 1024
-                      ? `${(hardwareReport.gpus[0].vram_mb / 1024).toFixed(1)} GB VRAM`
-                      : `${hardwareReport.gpus[0].vram_mb} MB VRAM`
-                    : "Shared / Auto"}
+                  {gpuInventory.primary?.vramLabel ?? "Shared / Auto"}
+                  {gpuInventory.hasDualPhysicalGpu ? " • Dual GPU" : ""}
                 </p>
               </div>
               <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2">
@@ -642,10 +1076,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   NPU
                 </p>
                 <p className="mt-0.5 truncate text-xs font-semibold text-[var(--text-primary)]">
-                  {hardwareReport.npu_name ?? "Not detected"}
+                  {npuDetected ? hardwareReport.npu_name : "Not detected"}
                 </p>
                 <p className="text-[10px] text-[var(--text-muted)]">
-                  {hardwareReport.npu_vendor ?? "Optional accelerator"}
+                  {npuDetected
+                    ? hardwareReport.npu_vendor ?? "Hardware NPU"
+                    : "Optional accelerator"}
                 </p>
               </div>
               <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2">
@@ -689,18 +1125,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 const isSelected = selectedFramework === fw.id;
                 const isRecommended =
                   hardwareReport?.recommended_framework === fw.id;
+                const compiledFromHw = getCompiledFrameworkIds(hardwareReport);
                 const isCompiled =
-                  compiledFrameworks.length === 0 ||
-                  compiledFrameworks.includes(fw.id);
+                  fw.id === "CLOUD_ONLY" ||
+                  (compiledFrameworks.length > 0
+                    ? compiledFrameworks.includes(fw.id)
+                    : compiledFromHw.length === 0 ||
+                      compiledFromHw.includes(fw.id));
                 return (
                   <button
                     key={fw.id}
                     type="button"
-                    onClick={() => setSelectedFramework(fw.id)}
+                    onClick={() => {
+                      if (!isCompiled) {
+                        onNotify(
+                          `${fw.label} is not compiled into this build.`,
+                          true
+                        );
+                        return;
+                      }
+                      setSelectedFramework(fw.id);
+                      void onFrameworkChange?.(fw.id);
+                    }}
                     className={`rounded-xl border px-3 py-2 text-left transition-colors ${
                       isSelected
                         ? "border-sky-500 bg-sky-500/12 ring-1 ring-sky-500/35"
-                        : "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-sky-500/40"
+                        : isCompiled
+                          ? "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-sky-500/40"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-surface)] opacity-60 hover:border-amber-500/40"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
@@ -741,6 +1193,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
           </div>
         </div>
+        )}
       </section>
 
       {/* 1. Accessibility & Appearance */}
@@ -935,7 +1388,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               App QoS (Performance & Animation Mode)
             </h3>
             <p className="text-xs text-[var(--text-muted)]">
-              Tune visual effects against Ryzen laptop battery life and GPU usage
+              {isDev
+                ? "Tune visual effects against laptop battery life and GPU compositing overhead"
+                : "Balance smooth visual effects with battery life and performance"}
             </p>
           </div>
         </div>
@@ -1344,21 +1799,51 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <div>
               <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                AI Engine, Local Models & Cloud API Token
+                {isDev
+                  ? "AI Engine, Local Models & Cloud API Token"
+                  : "AI Assistant, Local Models & Cloud API Token"}
               </h3>
               <p className="text-xs text-[var(--text-muted)]">
-                Download/delete local Lemonade models, configure Google Search Grounding (Cloud) & mask API token
+                {isDev
+                  ? fwProfile.modelsSubtitle
+                  : "Choose your private on-device AI assistant or connect a Cloud AI token"}
               </p>
             </div>
           </div>
 
-          <span className="font-mono-num inline-flex items-center gap-1.5 rounded-full bg-sky-500/15 px-3 py-1 text-[11px] font-semibold text-sky-400">
+          <span
+            className={`font-mono-num inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold ${
+              (fwProfile.usesCuda && cudaRuntime?.llama_server_running) ||
+              (!isDev && !fwProfile.usesCuda && catalogOnline)
+                ? "bg-emerald-500/15 text-emerald-400"
+                : "bg-sky-500/15 text-sky-400"
+            }`}
+          >
             <HardDrive className="h-3.5 w-3.5" />
-            {catalogOnline
-              ? `Storage: ${totalStorageGb.toFixed(2)} GB`
-              : catalogLoading
-                ? "Checking Lemonade..."
-                : "Lemonade Offline"}
+            {!isDev
+              ? fwProfile.id === "CLOUD_ONLY"
+                ? "Cloud AI Mode"
+                : (fwProfile.usesCuda && cudaRuntime?.llama_server_running) ||
+                    (!fwProfile.usesCuda && catalogOnline)
+                  ? `Local AI Online • ${totalStorageGb.toFixed(2)} GB`
+                  : totalStorageGb > 0
+                    ? `Local AI Ready • ${totalStorageGb.toFixed(2)} GB`
+                    : catalogLoading
+                      ? "Checking Local AI..."
+                      : "Local AI Idle"
+              : fwProfile.usesCuda
+                ? cudaRuntime?.llama_server_running
+                  ? `CUDA Server Online • ${totalStorageGb.toFixed(2)} GB`
+                  : totalStorageGb > 0
+                    ? `CUDA Ready • ${totalStorageGb.toFixed(2)} GB`
+                    : catalogLoading
+                      ? fwProfile.checkingBadge
+                      : "CUDA Server Offline"
+                : catalogOnline
+                  ? `${fwProfile.onlineBadgePrefix}: ${totalStorageGb.toFixed(2)} GB`
+                  : catalogLoading
+                    ? fwProfile.checkingBadge
+                    : fwProfile.offlineBadge}
           </span>
         </div>
 
@@ -1367,11 +1852,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="space-y-2.5">
             {LOCAL_AGENT_PROFILES.map((agent) => {
               const isSelected = agent.id === localAgentId;
+              const isRunningThis = Boolean(
+                fwProfile.usesCuda &&
+                  cudaRuntime?.llama_server_running &&
+                  cudaRuntime.running_model_id === agent.id
+              );
               const status = catalogMap[agent.id];
               const isDownloaded = Boolean(status?.downloaded);
               const displaySize = status
                 ? `${status.size_gb.toFixed(2)} GB`
                 : agent.sizeLabel;
+              const modelMeta = getModelHardwareMeta(
+                agent,
+                selectedFramework,
+                hardwareReport
+              );
               const isPullingThis = downloadingId === agent.id;
               const isDeletingThis = deletingId === agent.id;
               const isConfirmingDel = confirmDeleteId === agent.id;
@@ -1381,17 +1876,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   key={agent.id}
                   role="button"
                   tabIndex={0}
-                  onClick={() => setLocalAgentId(agent.id)}
+                  onClick={() => handleSelectModel(agent.id)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
-                      setLocalAgentId(agent.id);
+                      handleSelectModel(agent.id);
                     }
                   }}
                   className={`cursor-pointer rounded-xl border p-3 transition-colors ${
                     isSelected
                       ? "border-[var(--border-active)] bg-sky-500/10 ring-1 ring-sky-500/25"
-                      : "border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] hover:border-[var(--border-active)]"
+                      : isRunningThis
+                        ? "border-emerald-500/45 bg-emerald-500/8 hover:border-emerald-500/70"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] hover:border-[var(--border-active)]"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -1400,19 +1897,72 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <p className="truncate font-semibold text-[var(--text-primary)]">
                           {agent.name}
                         </p>
-                        {isDownloaded ? (
-                          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[9px] font-semibold text-emerald-400">
-                            Downloaded • {displaySize}
-                          </span>
+                        {isDev ? (
+                          <>
+                            {isRunningThis && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[9px] font-bold text-emerald-400 ring-1 ring-emerald-500/40">
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                                Running
+                              </span>
+                            )}
+                            {isDownloaded ? (
+                              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[9px] font-semibold text-emerald-400">
+                                Downloaded • {displaySize}
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-[9px] font-medium text-[var(--text-muted)]">
+                                {catalogOnline ? `Not Installed • ${displaySize}` : displaySize}
+                              </span>
+                            )}
+                            {modelMeta.recommendedBadge && (
+                              <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[9px] font-semibold text-sky-400">
+                                {modelMeta.recommendedBadge}
+                              </span>
+                            )}
+                            {modelMeta.vramFitLabel && !modelMeta.recommendedBadge && (
+                              <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] font-medium text-emerald-400/90">
+                                {modelMeta.vramFitLabel}
+                              </span>
+                            )}
+                          </>
                         ) : (
-                          <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-[9px] font-medium text-[var(--text-muted)]">
-                            {catalogOnline ? `Not Installed • ${displaySize}` : displaySize}
-                          </span>
+                          <>
+                            {isRunningThis && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[9px] font-bold text-emerald-400 ring-1 ring-emerald-500/40">
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                                Active
+                              </span>
+                            )}
+                            {isDownloaded && (
+                              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[9px] font-semibold text-emerald-400">
+                                Downloaded
+                              </span>
+                            )}
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[9px] font-semibold ${
+                                modelMeta.compatStatus === "recommended"
+                                  ? "bg-sky-500/15 text-sky-400"
+                                  : modelMeta.compatStatus === "available"
+                                    ? "bg-slate-500/15 text-[var(--text-secondary)]"
+                                    : "bg-rose-500/12 text-rose-400"
+                              }`}
+                            >
+                              {modelMeta.cleanBadgeLabel}
+                            </span>
+                          </>
                         )}
                       </div>
-                      <p className="mt-0.5 truncate text-[10px] text-[var(--text-muted)]">
-                        {agent.family} • <span className="font-mono-num">{agent.id}</span>
-                      </p>
+                      {isDev ? (
+                        <p className="mt-0.5 truncate text-[10px] text-[var(--text-muted)]">
+                          {agent.family} • <span className="font-mono-num">{agent.id}</span>
+                        </p>
+                      ) : (
+                        <p className="mt-0.5 truncate text-[10px] text-[var(--text-muted)]">
+                          {status?.downloaded
+                            ? `${status.size_gb.toFixed(2)} GB stored on device`
+                            : `${agent.sizeLabel.replace(/\s*\([^)]*\)/g, "")} download`}
+                        </p>
+                      )}
                     </div>
                     <span className="font-mono-num shrink-0 rounded-md bg-black/15 px-2 py-0.5 text-[11px] font-bold text-emerald-500 dark:bg-white/10">
                       {agent.overallRating.toFixed(1)}
@@ -1442,7 +1992,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   >
                     <button
                       type="button"
-                      onClick={() => setLocalAgentId(agent.id)}
+                      onClick={() => handleSelectModel(agent.id)}
                       className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-semibold transition-colors ${
                         isSelected
                           ? "bg-sky-600 text-white"
@@ -1462,7 +2012,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {!isDownloaded && (
                       <button
                         type="button"
-                        disabled={!catalogOnline || Boolean(downloadingId)}
+                        disabled={
+                          (!isDev && modelMeta.compatStatus === "unsupported") ||
+                          (!fwProfile.usesCuda && !catalogOnline) ||
+                          Boolean(downloadingId)
+                        }
+                        title={
+                          !isDev && modelMeta.compatStatus === "unsupported"
+                            ? "Not supported on this PC — enable Developer Mode to override"
+                            : undefined
+                        }
                         onClick={() => void handleDownloadModel(agent.id)}
                         className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/12 px-2.5 py-1 text-[10px] font-semibold text-emerald-400 hover:bg-emerald-500/20 disabled:opacity-40"
                       >
@@ -1529,7 +2088,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Community Benchmark Spider Chart
                 </h4>
                 <span className="text-[10px] text-[var(--text-muted)]">
-                  vs Ryzen Baseline
+                  {isDev ? fwProfile.baselineLabel : "Model Guide"}
                 </span>
               </div>
               <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
@@ -1579,39 +2138,290 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </ResponsiveContainer>
             </div>
 
-            <div className="space-y-1 rounded-lg bg-black/15 px-3 py-2 text-[10px] dark:bg-slate-950/60">
-              <p className="text-[var(--text-muted)]">
-                Backend: <span className="text-[var(--text-primary)]">{selectedAgent.backend}</span>
-              </p>
-              <p className="font-mono-num truncate text-sky-400">
-                {selectedAgent.pullCommand}
-              </p>
-            </div>
+            {isDev && (
+              <div className="space-y-1 rounded-lg bg-black/15 px-3 py-2 text-[10px] dark:bg-slate-950/60">
+                <p className="text-[var(--text-muted)]">
+                  Backend: <span className="text-[var(--text-primary)]">{selectedModelMeta.backendLabel}</span>
+                </p>
+                <p className="font-mono-num truncate text-sky-400" title={selectedModelMeta.pullCommand}>
+                  {selectedModelMeta.pullCommand}
+                </p>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Local Lemonade Endpoint */}
+        {/* Clean Mode: Single Friendly Local AI Engine Card | Dev Mode: Full Endpoint + Accelerator Cards */}
+        {!isDev ? (
+          <div className="surface-elevated space-y-3 rounded-2xl p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                  <Sparkles className="h-4 w-4 text-sky-400" />
+                  Local AI Engine
+                </span>
+                {fwProfile.id === "CLOUD_ONLY" ? (
+                  <span className="rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-indigo-400">
+                    Cloud Mode
+                  </span>
+                ) : (fwProfile.usesCuda && cudaRuntime?.llama_server_running) ||
+                  (!fwProfile.usesCuda && catalogOnline) ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-400">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                    Active
+                  </span>
+                ) : totalStorageGb > 0 ||
+                  (fwProfile.usesCuda && cudaRuntime?.llama_server_installed) ? (
+                  <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-sky-400">
+                    Ready
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-amber-400">
+                    Offline
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {fwProfile.usesCuda && (
+                  <>
+                    {cudaRuntime?.llama_server_running ? (
+                      <button
+                        type="button"
+                        disabled={Boolean(cudaEngineBusy)}
+                        onClick={() => void handleStopCudaServer()}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                      >
+                        {cudaEngineBusy === "stopping" ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Square className="h-3 w-3" />
+                        )}
+                        {cudaEngineBusy === "stopping"
+                          ? "Stopping..."
+                          : "Stop Local AI"}
+                      </button>
+                    ) : !cudaRuntime?.llama_server_installed ? (
+                      <button
+                        type="button"
+                        disabled={Boolean(cudaEngineBusy)}
+                        onClick={() => void handleInstallCudaEngine()}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                      >
+                        {cudaEngineBusy === "installing" ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" />
+                        )}
+                        {cudaEngineBusy === "installing"
+                          ? "Setting up..."
+                          : "Setup Local AI Engine"}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={Boolean(cudaEngineBusy)}
+                        onClick={() => void handleStartCudaServer()}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                      >
+                        {cudaEngineBusy === "starting" ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Play className="h-3 w-3" />
+                        )}
+                        {cudaEngineBusy === "starting"
+                          ? "Starting..."
+                          : "Start Local AI"}
+                      </button>
+                    )}
+                  </>
+                )}
+                <button
+                  type="button"
+                  disabled={probing}
+                  onClick={() => void handleCleanHealthCheck()}
+                  className="rounded-lg bg-sky-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
+                >
+                  {probing ? "Checking..." : "Run Health Check"}
+                </button>
+              </div>
+            </div>
+
+            {fwProfile.usesCuda &&
+              runtimeProgress &&
+              (runtimeProgress.status === "DOWNLOADING" ||
+                cudaEngineBusy === "installing") && (
+                <div className="space-y-1 rounded-lg border border-sky-500/30 bg-sky-500/8 px-3 py-2">
+                  <div className="flex items-center justify-between text-[10px] text-sky-400">
+                    <span className="truncate pr-2">
+                      Setting up Local AI Engine...
+                    </span>
+                    <span className="font-mono-num shrink-0 font-semibold">
+                      {runtimeProgress.progress_pct}%
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-700/50">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-300"
+                      style={{
+                        width: `${Math.max(2, runtimeProgress.progress_pct)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+            <p className="text-[11px] text-[var(--text-muted)]">
+              {fwProfile.id === "CLOUD_ONLY"
+                ? "Cloud AI mode is active. Add an API token below to use the AI Assistant."
+                : (fwProfile.usesCuda && cudaRuntime?.llama_server_running) ||
+                    (!fwProfile.usesCuda && catalogOnline)
+                  ? `Private on-device AI is active with ${selectedAgent.name}.`
+                  : fwProfile.usesCuda && !cudaRuntime?.llama_server_installed
+                    ? "Run a quick one-time setup to enable private offline AI on this computer."
+                    : totalStorageGb > 0
+                      ? "Your downloaded model is ready. Click Start Local AI whenever you want to chat offline."
+                      : "Download any Recommended or Available model above to run AI privately on this computer."}
+            </p>
+
+            {cleanHealthResult && (
+              <div
+                className={`flex items-center gap-2 rounded-lg px-3 py-2 text-[11px] ${
+                  cleanHealthResult.ok
+                    ? "border border-emerald-500/35 bg-emerald-500/10 text-emerald-500"
+                    : "border border-amber-500/35 bg-amber-500/10 text-amber-400"
+                }`}
+              >
+                {cleanHealthResult.ok ? (
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <WifiOff className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span className="font-medium">{cleanHealthResult.text}</span>
+              </div>
+            )}
+          </div>
+        ) : (
+        <>
+        {/* Local AI Server Endpoint (Framework-Adaptive) */}
         <div className="surface-elevated space-y-3 rounded-2xl p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
-              <Radio className="h-4 w-4 text-sky-400" />
-              Local AMD Lemonade Server Endpoint
-            </span>
-            <button
-              type="button"
-              disabled={probing}
-              onClick={() => void handleProbe()}
-              className="rounded-lg bg-sky-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
-            >
-              {probing ? "Probing..." : "Test Connection"}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                <Radio className="h-4 w-4 text-sky-400" />
+                {fwProfile.serverSectionTitle}
+              </span>
+              {fwProfile.usesCuda && cudaRuntime?.llama_server_running && (
+                <span className="font-mono-num rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-400">
+                  Running: {cudaRuntime.running_model_id ?? "Active Model"}
+                </span>
+              )}
+              {fwProfile.usesCuda &&
+                cudaRuntime &&
+                !cudaRuntime.llama_server_running && (
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                      cudaRuntime.llama_server_installed
+                        ? "bg-sky-500/15 text-sky-400"
+                        : "bg-amber-500/15 text-amber-400"
+                    }`}
+                  >
+                    {cudaRuntime.llama_server_installed
+                      ? "llama-server Ready (Stopped)"
+                      : "llama-server Not Installed"}
+                  </span>
+                )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {fwProfile.usesCuda && (
+                <>
+                  {cudaRuntime?.llama_server_running ? (
+                    <button
+                      type="button"
+                      disabled={Boolean(cudaEngineBusy)}
+                      onClick={() => void handleStopCudaServer()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                    >
+                      {cudaEngineBusy === "stopping" ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Square className="h-3 w-3" />
+                      )}
+                      {cudaEngineBusy === "stopping"
+                        ? "Stopping..."
+                        : "Stop CUDA Server"}
+                    </button>
+                  ) : !cudaRuntime?.llama_server_installed ? (
+                    <button
+                      type="button"
+                      disabled={Boolean(cudaEngineBusy)}
+                      onClick={() => void handleInstallCudaEngine()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                    >
+                      {cudaEngineBusy === "installing" ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Download className="h-3.5 w-3.5" />
+                      )}
+                      {cudaEngineBusy === "installing"
+                        ? "Installing..."
+                        : "Install CUDA Engine (llama-server)"}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={Boolean(cudaEngineBusy)}
+                      onClick={() => void handleStartCudaServer()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                    >
+                      {cudaEngineBusy === "starting" ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Play className="h-3 w-3" />
+                      )}
+                      {cudaEngineBusy === "starting"
+                        ? "Starting..."
+                        : "Start CUDA Server"}
+                    </button>
+                  )}
+                </>
+              )}
+              <button
+                type="button"
+                disabled={probing}
+                onClick={() => void handleProbe()}
+                className="rounded-lg bg-sky-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
+              >
+                {probing ? "Probing..." : "Test Connection"}
+              </button>
+            </div>
           </div>
+
+          {fwProfile.usesCuda &&
+            runtimeProgress &&
+            (runtimeProgress.status === "DOWNLOADING" ||
+              cudaEngineBusy === "installing") && (
+              <div className="space-y-1 rounded-lg border border-sky-500/30 bg-sky-500/8 px-3 py-2">
+                <div className="flex items-center justify-between text-[10px] text-sky-400">
+                  <span className="truncate pr-2">{runtimeProgress.detail}</span>
+                  <span className="font-mono-num shrink-0 font-semibold">
+                    {runtimeProgress.progress_pct}%
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-700/50">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-300"
+                    style={{ width: `${Math.max(2, runtimeProgress.progress_pct)}%` }}
+                  />
+                </div>
+              </div>
+            )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <input
               type="text"
               value={localEndpoint}
               onChange={(e) => setLocalEndpoint(e.target.value)}
-              placeholder="http://localhost:13305/v1"
+              placeholder={fwProfile.defaultEndpoint}
               className="font-mono-num rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-[var(--text-primary)] outline-none focus:border-sky-500 sm:col-span-2"
             />
             <select
@@ -1619,8 +2429,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onChange={(e) => setActiveEngine(e.target.value)}
               className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-[var(--text-primary)] outline-none focus:border-sky-500"
             >
-              <option value="IGPU_780M">Lemonade (Local GPU)</option>
-              <option value="NPU_XDNA1">ONNX (Local NPU)</option>
+              <option value="IGPU_780M">{fwProfile.primaryEngineOptionLabel}</option>
+              <option value="NPU_XDNA1">{fwProfile.secondaryEngineOptionLabel}</option>
               <option value="CLOUD_GEMINI">Cloud API (+Web Grounding)</option>
             </select>
           </div>
@@ -1649,62 +2459,204 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
         </div>
 
-        {/* AMD Ryzen AI XDNA 1 NPU (ONNX Runtime / VitisAI EP) */}
-        <div className="surface-elevated space-y-3 rounded-2xl p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
-              <Zap className="h-4 w-4 text-emerald-400" />
-              AMD Ryzen AI XDNA 1 NPU (ONNX INT8 Encoder)
-            </span>
-            <button
-              type="button"
-              disabled={npuTesting}
-              onClick={() => void handleNpuBenchmark()}
-              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
-            >
-              {npuTesting ? "Running Test..." : "Run XDNA 1 NPU Test"}
-            </button>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-[10px]">
-            <span
-              className={`rounded-full px-2.5 py-0.5 font-semibold ${
-                npuStatus?.npu_hardware_active
-                  ? "bg-emerald-500/15 text-emerald-400"
-                  : npuStatus?.online
-                    ? "bg-sky-500/15 text-sky-400"
-                    : "bg-amber-500/15 text-amber-400"
-              }`}
-            >
-              {npuStatus?.online ? npuStatus.provider : "Offline"}
-            </span>
-            <span className="font-mono-num rounded-full bg-slate-500/15 px-2.5 py-0.5 text-[var(--text-secondary)]">
-              {npuStatus?.model_id ?? "Xenova/multilingual-e5-small (INT8 ONNX)"}
-            </span>
-            <span className="rounded-full bg-slate-500/15 px-2.5 py-0.5 text-[var(--text-muted)]">
-              Ryzen AI SW: {npuStatus?.ryzen_ai_detected ? "Detected" : "Not Installed"}
-            </span>
-          </div>
-          <p className="text-[11px] text-[var(--text-muted)]">
-            {npuStatus?.message ?? "Checking XDNA 1 NPU / ONNX status..."}
-          </p>
-          {npuBench && (
-            <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 font-mono-num text-[11px] text-emerald-400">
-              {npuBench.message} (Total: {npuBench.total_ms.toFixed(1)} ms)
+        {/* Hardware-Adaptive Accelerator Card (NVIDIA CUDA / Intel OpenVINO / AMD XDNA 1 NPU) */}
+        {fwProfile.usesXdnaNpu ? (
+          <div className="surface-elevated space-y-3 rounded-2xl p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                <Zap className="h-4 w-4 text-emerald-400" />
+                {fwProfile.acceleratorTestTitle}
+              </span>
+              <button
+                type="button"
+                disabled={npuTesting}
+                onClick={() => void handleNpuBenchmark()}
+                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+              >
+                {npuTesting ? "Running Test..." : fwProfile.acceleratorTestButton}
+              </button>
             </div>
-          )}
-          {!npuStatus?.npu_hardware_active && (
+            <div className="flex flex-wrap items-center gap-2 text-[10px]">
+              <span
+                className={`rounded-full px-2.5 py-0.5 font-semibold ${
+                  npuStatus?.npu_hardware_active
+                    ? "bg-emerald-500/15 text-emerald-400"
+                    : npuStatus?.online
+                      ? "bg-sky-500/15 text-sky-400"
+                      : "bg-amber-500/15 text-amber-400"
+                }`}
+              >
+                {npuStatus?.online ? npuStatus.provider : "Offline"}
+              </span>
+              <span className="font-mono-num rounded-full bg-slate-500/15 px-2.5 py-0.5 text-[var(--text-secondary)]">
+                {npuStatus?.model_id ?? "Xenova/multilingual-e5-small (INT8 ONNX)"}
+              </span>
+              <span className="rounded-full bg-slate-500/15 px-2.5 py-0.5 text-[var(--text-muted)]">
+                Ryzen AI SW: {npuStatus?.ryzen_ai_detected ? "Detected" : "Not Installed"}
+              </span>
+            </div>
+            <p className="text-[11px] text-[var(--text-muted)]">
+              {npuStatus?.message ?? "Checking XDNA 1 NPU / ONNX status..."}
+            </p>
+            {npuBench && (
+              <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 font-mono-num text-[11px] text-emerald-400">
+                {npuBench.message} (Total: {npuBench.total_ms.toFixed(1)} ms)
+              </div>
+            )}
+            {!npuStatus?.npu_hardware_active && (
+              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                <p className="font-semibold text-[var(--text-primary)]">
+                  Unlock Hardware NPU 0 (VitisAIExecutionProvider) — 3 Steps:
+                </p>
+                <ol className="mt-1 list-inside list-decimal space-y-0.5 text-[var(--text-muted)]">
+                  <li>Download &amp; install AMD Ryzen AI Software MSI from <code>ryzenai.docs.amd.com/en/latest/inst.html</code>.</li>
+                  <li>Keep the default Conda env name (<code>ryzen-ai-*</code>) — FerroDesk auto-detects it on startup.</li>
+                  <li>Click <strong>Run XDNA 1 NPU Test</strong> above and watch Task Manager → <strong>NPU 0</strong> engage at 0% GPU.</li>
+                </ol>
+              </div>
+            )}
+          </div>
+        ) : fwProfile.usesCuda ? (
+          <div className="surface-elevated space-y-3 rounded-2xl p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                <Zap className="h-4 w-4 text-emerald-400" />
+                {fwProfile.acceleratorTestTitle}
+              </span>
+              <button
+                type="button"
+                disabled={cudaTesting}
+                onClick={() => void handleCudaBenchmark()}
+                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+              >
+                {cudaTesting ? "Running Test..." : fwProfile.acceleratorTestButton}
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[10px]">
+              <span
+                className={`rounded-full px-2.5 py-0.5 font-semibold ${
+                  cudaRuntime?.cuda_worker_online ||
+                  cudaRuntime?.llama_server_running ||
+                  frameworkProbe?.online
+                    ? "bg-emerald-500/15 text-emerald-400"
+                    : "bg-amber-500/15 text-amber-400"
+                }`}
+              >
+                {cudaRuntime?.cuda_worker_online
+                  ? cudaRuntime.cuda_worker_provider || "CUDA Worker Online"
+                  : cudaRuntime?.llama_server_running
+                    ? "CUDA Server Online"
+                    : frameworkProbe?.online
+                      ? `${fwProfile.shortName} Online`
+                      : fwProfile.offlineBadge}
+              </span>
+              <span className="font-mono-num rounded-full bg-slate-500/15 px-2.5 py-0.5 text-[var(--text-secondary)]">
+                {cudaRuntime?.gpu_name ||
+                  gpuInventory.primary?.name ||
+                  fwProfile.shortName}
+              </span>
+              {cudaRuntime && cudaRuntime.vram_total_mb > 0 && (
+                <span className="font-mono-num rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-semibold text-emerald-400">
+                  VRAM: {cudaRuntime.vram_free_mb} / {cudaRuntime.vram_total_mb} MB Free (
+                  {(cudaRuntime.vram_free_mb / 1024).toFixed(1)} /{" "}
+                  {(cudaRuntime.vram_total_mb / 1024).toFixed(1)} GB)
+                </span>
+              )}
+              {gpuInventory.hasDualPhysicalGpu && (
+                <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 font-semibold text-sky-400">
+                  Dual GPU Active ({gpuInventory.physical.length} Physical)
+                </span>
+              )}
+              <span className="rounded-full bg-slate-500/15 px-2.5 py-0.5 text-[var(--text-muted)]">
+                CUDA Toolkit:{" "}
+                {hardwareReport?.detected_runtimes.includes("nvidia_cuda")
+                  ? "Detected"
+                  : "Not Detected"}
+              </span>
+            </div>
+            <p className="text-[11px] text-[var(--text-muted)]">
+              {cudaRuntime?.message ??
+                frameworkProbe?.message ??
+                `Ready to test ${gpuInventory.primary?.name ?? "NVIDIA GPU"} via PyTorch / ONNX CUDA (:13306) & llama-server (:13305).`}
+            </p>
+            {cudaBench && (
+              <div className="space-y-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 font-mono-num text-[11px] text-emerald-400">
+                <p className="font-semibold">
+                  [{cudaBench.provider}] {cudaBench.message}
+                </p>
+                <p className="text-[10px] opacity-90">
+                  Total: {cudaBench.total_ms.toFixed(1)} ms • Avg:{" "}
+                  {cudaBench.avg_ms_per_query.toFixed(2)} ms/query ({cudaBench.iterations}{" "}
+                  iterations)
+                </p>
+              </div>
+            )}
             <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
               <p className="font-semibold text-[var(--text-primary)]">
-                Unlock Hardware NPU 0 (VitisAIExecutionProvider) — 3 Steps:
+                NVIDIA CUDA Local AI Setup (Managed Phase 2 Runtime) — 3 Steps:
               </p>
               <ol className="mt-1 list-inside list-decimal space-y-0.5 text-[var(--text-muted)]">
-                <li>Download &amp; install AMD Ryzen AI Software MSI from <code>ryzenai.docs.amd.com/en/latest/inst.html</code>.</li>
-                <li>Keep the default Conda env name (<code>ryzen-ai-*</code>) — FerroDesk auto-detects it on startup.</li>
-                <li>Click <strong>Run XDNA 1 NPU Test</strong> above and watch Task Manager → <strong>NPU 0</strong> engage at 0% GPU.</li>
+                <li>
+                  Click <strong>Download</strong> on any recommended{" "}
+                  {hardwareReport?.recommended_model_tier ?? "8B"}-tier GGUF model above (streams directly from Hugging Face).
+                </li>
+                <li>
+                  Click <strong>Install CUDA Engine (llama-server)</strong> &amp;{" "}
+                  <strong>Start CUDA Server</strong> to launch GPU inference on <code>:13305</code>.
+                </li>
+                <li>
+                  Click <strong>{fwProfile.acceleratorTestButton}</strong> above to benchmark PyTorch/ONNX CUDA &amp; inspect live VRAM headroom.
+                </li>
               </ol>
             </div>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="surface-elevated space-y-3 rounded-2xl p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                <Zap className="h-4 w-4 text-emerald-400" />
+                {fwProfile.acceleratorTestTitle}
+              </span>
+              <button
+                type="button"
+                disabled={probingFramework}
+                onClick={() => void handleProbeFramework(selectedFramework)}
+                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+              >
+                {probingFramework ? "Testing..." : fwProfile.acceleratorTestButton}
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[10px]">
+              <span
+                className={`rounded-full px-2.5 py-0.5 font-semibold ${
+                  frameworkProbe?.online
+                    ? "bg-emerald-500/15 text-emerald-400"
+                    : "bg-amber-500/15 text-amber-400"
+                }`}
+              >
+                {frameworkProbe?.online
+                  ? `${fwProfile.shortName} Online`
+                  : fwProfile.offlineBadge}
+              </span>
+              <span className="font-mono-num rounded-full bg-slate-500/15 px-2.5 py-0.5 text-[var(--text-secondary)]">
+                {gpuInventory.primary
+                  ? `${gpuInventory.primary.name} (${gpuInventory.primary.vramLabel})`
+                  : fwProfile.shortName}
+              </span>
+              {gpuInventory.hasDualPhysicalGpu && (
+                <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 font-semibold text-sky-400">
+                  Dual GPU Active ({gpuInventory.physical.length} Physical)
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-[var(--text-muted)]">
+              {frameworkProbe?.message ??
+                `Click ${fwProfile.acceleratorTestButton} to verify your ${fwProfile.shortName} runtime.`}
+            </p>
+          </div>
+        )}
+        </>
+        )}
 
         {/* Cloud API Token Key (Ubuntu-Style Password Dots) */}
         <div className="surface-elevated space-y-3 rounded-2xl p-4">

@@ -17,15 +17,24 @@ import { Cloud, Cpu, Play, Sparkles, Zap } from "lucide-react";
 import {
   fetchAiSettings,
   fetchNpuStatus,
+  getCudaRuntimeStatus,
   LOCAL_AGENT_PROFILES,
 } from "../lib/tauri";
+import {
+  classifyGpus,
+  getFrameworkUiProfile,
+  hasRealNpu,
+  type FrameworkUiProfile,
+} from "../lib/hardwareUi";
 import { BusinessChatPanel } from "../components/BusinessChatPanel";
 import type {
   ActivityState,
   AiSettingsView,
+  CudaRuntimeStatus,
   DashboardSnapshot,
   NpuStatusInfo,
   QosMode,
+  SystemHardwareReport,
   ThemeMode,
   WorkspaceStatus,
 } from "../types/app";
@@ -39,6 +48,8 @@ interface AnalyticsAiViewProps {
   qosMode: QosMode;
   reducedMotion: boolean;
   aiSettingsVersion: number;
+  hardwareReport?: SystemHardwareReport | null;
+  activeAiFramework?: string;
   onTriggerTest: (jobType: string, accelerator: string) => void;
   onOpenSettings: () => void;
   onNotify: (msg: string, isError?: boolean) => void;
@@ -49,13 +60,35 @@ type AiEngineId = "IGPU_780M" | "NPU_XDNA1" | "CLOUD_GEMINI";
 const RUNTIME_CHAIN_KEY = "ferrodesk_runtime_chain_v1";
 const LEGACY_RUNTIME_CHAIN_KEY = "admnz_ssm_runtime_chain_v1";
 
-const RUNTIME_PRESETS: { label: string; cleanLabel: string; engines: AiEngineId[] }[] = [
-  { label: "iGPU Only", cleanLabel: "Local AI", engines: ["IGPU_780M"] },
-  { label: "NPU Only", cleanLabel: "Instant Mode", engines: ["NPU_XDNA1"] },
-  { label: "NPU 1st + iGPU 2nd", cleanLabel: "Instant + Local AI", engines: ["NPU_XDNA1", "IGPU_780M"] },
-  { label: "iGPU 1st + NPU 2nd", cleanLabel: "Local AI + Instant", engines: ["IGPU_780M", "NPU_XDNA1"] },
-  { label: "Cloud Main + NPU + iGPU", cleanLabel: "Cloud + Local (Hybrid)", engines: ["CLOUD_GEMINI", "NPU_XDNA1", "IGPU_780M"] },
-];
+function buildRuntimePresets(
+  fw: FrameworkUiProfile
+): { label: string; cleanLabel: string; engines: AiEngineId[] }[] {
+  if (fw.usesCuda) {
+    return [
+      { label: "CUDA dGPU Only", cleanLabel: "Local AI", engines: ["IGPU_780M"] },
+      { label: "CUDA Worker Only", cleanLabel: "Instant Mode", engines: ["NPU_XDNA1"] },
+      { label: "CUDA dGPU + Worker", cleanLabel: "Local AI + Instant", engines: ["IGPU_780M", "NPU_XDNA1"] },
+      { label: "CUDA dGPU + Cloud", cleanLabel: "Local AI + Cloud", engines: ["IGPU_780M", "CLOUD_GEMINI"] },
+      { label: "Cloud + CUDA Hybrid", cleanLabel: "Cloud + Local (Hybrid)", engines: ["CLOUD_GEMINI", "NPU_XDNA1", "IGPU_780M"] },
+    ];
+  }
+  if (fw.usesOpenVino) {
+    return [
+      { label: "OpenVINO GPU", cleanLabel: "Local AI", engines: ["IGPU_780M"] },
+      { label: "OpenVINO NPU", cleanLabel: "Instant Mode", engines: ["NPU_XDNA1"] },
+      { label: "NPU 1st + GPU 2nd", cleanLabel: "Instant + Local AI", engines: ["NPU_XDNA1", "IGPU_780M"] },
+      { label: "GPU 1st + NPU 2nd", cleanLabel: "Local AI + Instant", engines: ["IGPU_780M", "NPU_XDNA1"] },
+      { label: "Cloud + OpenVINO", cleanLabel: "Cloud + Local (Hybrid)", engines: ["CLOUD_GEMINI", "NPU_XDNA1", "IGPU_780M"] },
+    ];
+  }
+  return [
+    { label: "iGPU Only", cleanLabel: "Local AI", engines: ["IGPU_780M"] },
+    { label: "NPU Only", cleanLabel: "Instant Mode", engines: ["NPU_XDNA1"] },
+    { label: "NPU 1st + iGPU 2nd", cleanLabel: "Instant + Local AI", engines: ["NPU_XDNA1", "IGPU_780M"] },
+    { label: "iGPU 1st + NPU 2nd", cleanLabel: "Local AI + Instant", engines: ["IGPU_780M", "NPU_XDNA1"] },
+    { label: "Cloud Main + NPU + iGPU", cleanLabel: "Cloud + Local (Hybrid)", engines: ["CLOUD_GEMINI", "NPU_XDNA1", "IGPU_780M"] },
+  ];
+}
 
 function isEngineId(v: string): v is AiEngineId {
   return v === "IGPU_780M" || v === "NPU_XDNA1" || v === "CLOUD_GEMINI";
@@ -85,10 +118,24 @@ function serializeRuntimeChain(engines: AiEngineId[]): string {
   return engines.join("+");
 }
 
-function shortName(id: AiEngineId, testingMode: boolean): string {
+function shortName(
+  id: AiEngineId,
+  testingMode: boolean,
+  fw: FrameworkUiProfile
+): string {
   if (!testingMode) {
     if (id === "IGPU_780M") return "Local AI";
     if (id === "NPU_XDNA1") return "Instant Mode";
+    return "Cloud";
+  }
+  if (fw.usesCuda) {
+    if (id === "IGPU_780M") return "CUDA dGPU";
+    if (id === "NPU_XDNA1") return "CUDA Worker";
+    return "Cloud";
+  }
+  if (fw.usesOpenVino) {
+    if (id === "IGPU_780M") return "OpenVINO GPU";
+    if (id === "NPU_XDNA1") return "OpenVINO NPU";
     return "Cloud";
   }
   if (id === "IGPU_780M") return "iGPU";
@@ -149,26 +196,30 @@ function getEngineRoleBadge(
   };
 }
 
-function buildPipelineSummary(selected: AiEngineId[], testingMode: boolean): string {
+function buildPipelineSummary(
+  selected: AiEngineId[],
+  testingMode: boolean,
+  fw: FrameworkUiProfile
+): string {
   if (!testingMode) {
     if (selected.length === 1) {
-      return `${shortName(selected[0], false)} (Active)`;
+      return `${shortName(selected[0], false, fw)} (Active)`;
     }
     if (selected.length >= 3) {
       return "Cloud + Instant Mode + Local AI";
     }
-    return `${shortName(selected[0], false)} → ${shortName(selected[1], false)}`;
+    return `${shortName(selected[0], false, fw)} → ${shortName(selected[1], false, fw)}`;
   }
   if (selected.length === 1) {
-    return `${shortName(selected[0], true)} (Standalone)`;
+    return `${shortName(selected[0], true, fw)} (Standalone)`;
   }
   if (selected.length >= 3) {
-    return "Cloud (Main) + NPU (1st Filter) + iGPU (2nd Decoder)";
+    return `Cloud (Main) + ${shortName("NPU_XDNA1", true, fw)} (1st Filter) + ${shortName("IGPU_780M", true, fw)} (2nd Decoder)`;
   }
   if (selected[0] === "NPU_XDNA1") {
-    return `NPU (1st Filter) → ${shortName(selected[1], true)} (2nd Active Agent)`;
+    return `${shortName("NPU_XDNA1", true, fw)} (1st Filter) → ${shortName(selected[1], true, fw)} (2nd Active Agent)`;
   }
-  return `${shortName(selected[0], true)} (1st Primary) → ${shortName(selected[1], true)} (2nd Fallback)`;
+  return `${shortName(selected[0], true, fw)} (1st Primary) → ${shortName(selected[1], true, fw)} (2nd Fallback)`;
 }
 
 function arraysEqual(a: AiEngineId[], b: AiEngineId[]): boolean {
@@ -184,6 +235,8 @@ export const AnalyticsAiView: React.FC<AnalyticsAiViewProps> = ({
   qosMode,
   reducedMotion,
   aiSettingsVersion,
+  hardwareReport,
+  activeAiFramework,
   onTriggerTest,
   onOpenSettings,
   onNotify,
@@ -193,11 +246,24 @@ export const AnalyticsAiView: React.FC<AnalyticsAiViewProps> = ({
   );
   const [settings, setSettings] = useState<AiSettingsView | null>(null);
   const [npuStatus, setNpuStatus] = useState<NpuStatusInfo | null>(null);
+  const [cudaRuntime, setCudaRuntime] = useState<CudaRuntimeStatus | null>(null);
+
+  const fwProfile = getFrameworkUiProfile(activeAiFramework, hardwareReport);
+  const gpuInventory = classifyGpus(hardwareReport);
+  const npuDetected = hasRealNpu(hardwareReport);
+  const runtimePresets = buildRuntimePresets(fwProfile);
 
   const isDark = theme === "dark";
   const isBusy = activityState !== "idle";
   const serializedChain = serializeRuntimeChain(selectedEngines);
-  const pipelineLabel = buildPipelineSummary(selectedEngines, testingMode);
+  const displayAcceleratorChain = selectedEngines
+    .map((e) => {
+      if (e === "IGPU_780M") return fwProfile.primaryAcceleratorTag;
+      if (e === "NPU_XDNA1") return fwProfile.usesCuda ? "CUDA_WORKER" : "NPU_XDNA1";
+      return "CLOUD_GEMINI";
+    })
+    .join("+");
+  const pipelineLabel = buildPipelineSummary(selectedEngines, testingMode, fwProfile);
 
   useEffect(() => {
     try {
@@ -209,6 +275,9 @@ export const AnalyticsAiView: React.FC<AnalyticsAiViewProps> = ({
 
   useEffect(() => {
     void fetchNpuStatus().then(setNpuStatus).catch(() => {});
+    if (fwProfile.usesCuda) {
+      void getCudaRuntimeStatus().then(setCudaRuntime).catch(() => {});
+    }
     void fetchAiSettings()
       .then((s) => {
         setSettings(s);
@@ -223,7 +292,7 @@ export const AnalyticsAiView: React.FC<AnalyticsAiViewProps> = ({
         }
       })
       .catch(() => {});
-  }, [aiSettingsVersion]);
+  }, [aiSettingsVersion, fwProfile.usesCuda]);
 
   const toggleEngine = (id: AiEngineId) => {
     setSelectedEngines((prev) => {
@@ -235,9 +304,25 @@ export const AnalyticsAiView: React.FC<AnalyticsAiViewProps> = ({
     });
   };
 
+  const isCudaServerRunning = Boolean(
+    fwProfile.usesCuda &&
+      cudaRuntime?.llama_server_running &&
+      cudaRuntime.running_model_id
+  );
+  const effectiveModelId = isCudaServerRunning
+    ? cudaRuntime!.running_model_id!
+    : settings?.local_agent_id;
+
   const activeAgent =
-    LOCAL_AGENT_PROFILES.find((a) => a.id === settings?.local_agent_id) ??
+    LOCAL_AGENT_PROFILES.find((a) => a.id === effectiveModelId) ??
     LOCAL_AGENT_PROFILES[0];
+
+  const cudaGpuDisplayName = (
+    cudaRuntime?.gpu_name ||
+    gpuInventory.dedicatedGpu?.name ||
+    gpuInventory.primary?.name ||
+    "CUDA GPU"
+  ).replace(/^NVIDIA\s+GeForce\s+/i, "");
 
   const spiderPreview = [
     { axis: "Speed", score: activeAgent.ratings.speed },
@@ -272,35 +357,63 @@ export const AnalyticsAiView: React.FC<AnalyticsAiViewProps> = ({
   }[] = [
     {
       id: "IGPU_780M",
-      name: testingMode ? "AMD Lemonade Server" : "Local AI Assistant",
+      name: testingMode ? fwProfile.primaryEngineCardTitle : "Local AI Assistant",
       subtitle: testingMode
-        ? (settings?.local_endpoint ?? "http://localhost:13305/v1")
+        ? fwProfile.usesCuda && cudaRuntime?.llama_server_running
+          ? `${cudaRuntime.endpoint} • Online`
+          : (settings?.local_endpoint ?? fwProfile.defaultEndpoint)
         : "Private On-Device Assistant",
       detail: testingMode
-        ? `Active Agent: ${activeAgent.name} (${activeAgent.overallRating}/10)`
+        ? fwProfile.usesCuda &&
+          cudaRuntime?.llama_server_running &&
+          cudaRuntime.running_model_id
+          ? `Running: ${cudaRuntime.running_model_id}`
+          : `Active Agent: ${activeAgent.name} (${activeAgent.overallRating}/10)`
         : `Active Model: ${activeAgent.name}`,
-      badge: testingMode ? "Local iGPU" : "Local AI",
+      badge: testingMode
+        ? fwProfile.usesCuda && cudaRuntime && cudaRuntime.vram_total_mb > 0
+          ? `${cudaRuntime.llama_server_running ? "Online" : "CUDA"} • ${(
+              cudaRuntime.vram_free_mb / 1024
+            ).toFixed(1)}/${(cudaRuntime.vram_total_mb / 1024).toFixed(1)} GB Free`
+          : fwProfile.primaryEngineCardBadge
+        : "Local AI",
       icon: Cpu,
     },
     {
       id: "NPU_XDNA1",
-      name: testingMode ? "Ryzen AI XDNA 1 NPU" : "Instant Business Engine",
+      name: testingMode ? fwProfile.secondaryEngineCardTitle : "Instant Business Engine",
       subtitle: testingMode
-        ? npuStatus?.online
-          ? npuStatus.npu_hardware_active
-            ? "VitisAI EP • XDNA 1 NPU Active"
-            : "ONNX INT8 (0% GPU • Low RAM)"
-          : "ONNX Runtime (VitisAI EP Ready)"
+        ? fwProfile.usesCuda
+          ? cudaRuntime?.cuda_worker_online
+            ? `${cudaRuntime.cuda_worker_provider} (:13306 Online)`
+            : "PyTorch cu126 • ONNX Runtime GPU (:13306)"
+          : npuStatus?.online
+            ? npuStatus.npu_hardware_active
+              ? "VitisAI EP • XDNA 1 NPU Active"
+              : "ONNX INT8 (0% GPU • Low RAM)"
+            : fwProfile.usesOpenVino
+              ? "OpenVINO Runtime (AUTO:NPU,GPU,CPU)"
+              : "ONNX Runtime (VitisAI EP Ready)"
         : "Fast Offline Assistant Ready",
       detail: testingMode
-        ? npuStatus?.online
-          ? "multilingual-e5-small • Intent + LHDN Classifier"
-          : workspace.hardware.npu
+        ? fwProfile.usesCuda
+          ? gpuInventory.hasDualPhysicalGpu
+            ? `Dual GPU: ${gpuInventory.physical.map((g) => g.name).join(" + ")}`
+            : (cudaRuntime?.gpu_name || gpuInventory.primary?.name || "NVIDIA CUDA GPU")
+          : npuStatus?.online
+            ? "multilingual-e5-small • Intent + LHDN Classifier"
+            : npuDetected
+              ? (hardwareReport?.npu_name ?? workspace.hardware.npu)
+              : "No dedicated NPU detected"
         : "Instant Ledger Insights",
       badge: testingMode
-        ? npuStatus?.npu_hardware_active
-          ? "NPU 0 Live"
-          : "0% GPU"
+        ? fwProfile.usesCuda
+          ? cudaRuntime?.cuda_worker_online
+            ? "CUDA Worker Live"
+            : fwProfile.secondaryEngineCardBadge
+          : npuStatus?.npu_hardware_active
+            ? "NPU 0 Live"
+            : fwProfile.secondaryEngineCardBadge
         : "Instant Mode",
       icon: Zap,
     },
@@ -331,7 +444,7 @@ export const AnalyticsAiView: React.FC<AnalyticsAiViewProps> = ({
             <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
               Presets:
             </span>
-            {RUNTIME_PRESETS.map((preset) => {
+            {runtimePresets.map((preset) => {
               const isMatch = arraysEqual(selectedEngines, preset.engines);
               return (
                 <button
@@ -443,7 +556,7 @@ export const AnalyticsAiView: React.FC<AnalyticsAiViewProps> = ({
             </div>
             <div>
               <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                Run AI Pipeline Simulation ({serializedChain})
+                Run AI Pipeline Simulation ({displayAcceleratorChain})
               </h3>
               <p className="text-xs text-[var(--text-muted)]">
                 [Testing Mode] Emits real Rust background events driving the Aurora ribbon, pill progress & SQLite job log
@@ -453,7 +566,7 @@ export const AnalyticsAiView: React.FC<AnalyticsAiViewProps> = ({
           <button
             type="button"
             disabled={isBusy}
-            onClick={() => onTriggerTest("AI_ANALYSIS", serializedChain)}
+            onClick={() => onTriggerTest("AI_ANALYSIS", displayAcceleratorChain)}
             className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-emerald-500 disabled:opacity-50"
           >
             <Play className="h-3.5 w-3.5" />
@@ -520,16 +633,34 @@ export const AnalyticsAiView: React.FC<AnalyticsAiViewProps> = ({
         {/* Testing Mode Only: Community Rating Spider Chart Preview */}
         {testingMode && (
           <div className="surface-card flex flex-col justify-between rounded-2xl border-amber-500/30 p-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="truncate text-sm font-semibold text-[var(--text-primary)]">
                   {activeAgent.name}
                 </h3>
-                <p className="text-[11px] text-[var(--text-muted)]">
-                  Community Rating Spider Chart [Guide]
-                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      isCudaServerRunning
+                        ? "bg-emerald-500/15 text-emerald-400"
+                        : "bg-slate-500/15 text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    {isCudaServerRunning && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                    )}
+                    {isCudaServerRunning
+                      ? testingMode
+                        ? `Running on ${cudaGpuDisplayName}`
+                        : "Active Model"
+                      : "Selected Model"}
+                  </span>
+                  <span className="text-[10px] text-[var(--text-muted)]">
+                    Spider Chart [Guide]
+                  </span>
+                </div>
               </div>
-              <span className="font-mono-num rounded-full bg-sky-500/15 px-2.5 py-0.5 text-xs font-bold text-sky-400">
+              <span className="font-mono-num shrink-0 rounded-full bg-sky-500/15 px-2.5 py-0.5 text-xs font-bold text-sky-400">
                 {activeAgent.overallRating}/10
               </span>
             </div>

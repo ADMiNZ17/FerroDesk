@@ -1,6 +1,6 @@
 [package]
 name = "ferrodesk"
-version = "0.1.0"
+version = "1.1.1"
 description = "FerroDesk — Business Automation Suite"
 authors = ["ADMNZ"]
 edition = "2021"

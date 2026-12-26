@@ -246,7 +246,11 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={onSyncDatabase}
             className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)] transition-colors hover:border-amber-500/45 hover:text-amber-400 disabled:opacity-50"
             aria-label="Sync and check database integrity"
-            title="Refresh, verify SQLite & tally workspace files"
+            title={
+              testingMode
+                ? "Refresh, verify SQLite & tally workspace files"
+                : "Refresh and sync workspace files"
+            }
           >
             <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin text-amber-400" : ""}`} />
           </button>

@@ -1,5 +1,32 @@
 [
   {
+    "version": "1.1.1",
+    "date": "2026-12-26",
+    "edition": "Dual-Framework Edition (AMD + NVIDIA)",
+    "title": "FerroDesk v1.1.1 — Dual-Framework Edition (AMD + NVIDIA) & Full Non-IT Clean Mode",
+    "stage": "Dual-Framework Release — AMD Lemonade + NVIDIA CUDA (--features ai-lemonade,ai-cuda); Intel OpenVINO upcoming",
+    "release_url": "https://github.com/ADMiNZ17/FerroDesk/releases/tag/v1.1.1",
+    "features": "ai-lemonade,ai-cuda",
+    "frameworks": [
+      "Dual-Framework Windows FerroDesk.exe & Setup.exe (--no-default-features --features ai-lemonade,ai-cuda) supporting BOTH AMD Lemonade / Ryzen AI XDNA 1 NPU and NVIDIA CUDA with hardware-aware auto-routing",
+      "NVIDIA CUDA llama-server auto-downloader into %LOCALAPPDATA%\\FerroDesk\\bin\\llama-cuda with deterministic clean-exit VRAM release on shutdown",
+      "Streaming Hugging Face GGUF model downloader into %LOCALAPPDATA%\\FerroDesk\\models\\gguf with resumable verification and live progress telemetry",
+      "Optional Python cuda_worker powered by PyTorch CUDA and ONNX Runtime GPU alongside the AMD npu_worker (VitisAIExecutionProvider)"
+    ],
+    "ui_ux": [
+      "Full Non-IT Clean Mode when Developer Mode is OFF: plain-English Recommended / Available / Not supported model badges, friendly Local AI Engine card, unsupported-model download guardrail, and zero CUDA/Lemonade/VRAM/CLI jargon across views",
+      "Full technical detail preserved when Developer Mode is ON with hardware-adaptive Settings & Analytics views",
+      "Multi-GPU ? hover tooltip distinguishing GPU0 Dedicated vs GPU1 Integrated APU with per-adapter VRAM details",
+      "Live GGUF download progress bar & instant persisted model selection synced across Settings, Analytics AI, and Chat tabs"
+    ],
+    "fixes_qos": [
+      "Fixed Windows \\bNPU\\b regex false-positive matching USB Input Device during hardware auto-detection",
+      "Virtual display adapter priority filtering excluding Meta Virtual Monitor and extension Graphics Adapter in favor of real discrete/integrated GPUs",
+      "Concise RTX3080 accelerator tag formatting for cleaner hardware status badges",
+      "Serialized IPC race-condition fixes preventing state conflicts during rapid model or framework switching"
+    ]
+  },
+  {
     "version": "0.1.0",
     "date": "2026-12-24",
     "edition": "AMD Hardware Edition",

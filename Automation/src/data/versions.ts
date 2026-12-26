@@ -22,7 +22,7 @@ export interface ReleaseEntry {
   fixes_qos: string[];
 }
 
-export const CURRENT_APP_VERSION = "0.1.0";
+export const CURRENT_APP_VERSION = "1.1.1";
 
 export const VERSION_SCHEME_FORMULA = "v[Framework].[MajorUI].[FixQoS]";
 
@@ -54,6 +54,32 @@ export const VERSION_SCHEME_LEGEND: VersionSchemeDigit[] = [
 ];
 
 export const APP_RELEASES: ReleaseEntry[] = [
+  {
+    version: "1.1.1",
+    date: "2026-12-26",
+    title:
+      "FerroDesk v1.1.1 — Dual-Framework Edition (AMD + NVIDIA) & Full Non-IT Clean Mode",
+    stage:
+      "Dual-Framework Release — AMD Lemonade + NVIDIA CUDA (--features ai-lemonade,ai-cuda); Intel OpenVINO upcoming",
+    status: "released",
+    summary:
+      "Ships a unified Dual-Framework Windows release supporting both AMD Lemonade / Ryzen AI NPU and managed NVIDIA CUDA local inference, paired with a completely jargon-free Non-IT Clean Mode.",
+    frameworks: [
+      "Dual-Framework Windows FerroDesk.exe & Setup.exe compiled with --features ai-lemonade,ai-cuda supporting both AMD Lemonade / Ryzen AI XDNA 1 NPU and NVIDIA CUDA",
+      "Managed NVIDIA CUDA runtime with 1-click llama-server auto-downloader into %LOCALAPPDATA%\\FerroDesk\\bin\\llama-cuda and streaming Hugging Face GGUF downloads into %LOCALAPPDATA%\\FerroDesk\\models\\gguf",
+      "Dedicated Python cuda_worker (PyTorch CUDA + ONNX Runtime GPU) for sub-millisecond bilingual LHDN categorization, deliberation, and GPU benchmarking with clean VRAM release on exit",
+    ],
+    ui_ux: [
+      "Full Non-IT Clean Mode when Developer Mode is OFF: plain-English Recommended / Available / Not supported model badges, unified friendly Local AI Engine card, and zero CUDA/Lemonade/VRAM/CLI jargon",
+      "Developer Mode ON preserves full technical telemetry: multi-GPU ? hover tooltip (GPU0 Dedicated / GPU1 Integrated APU), Multi-Vendor AI Framework switcher, live VRAM headroom, and GPU/NPU benchmarks",
+      "Hardware-adaptive Settings & Analytics views with live GGUF download progress bars and instant SQLite-persisted model selection synced across tabs",
+    ],
+    fixes_qos: [
+      "Fixed Windows NPU detection false-positive (USB Input Device) and virtual display adapter priority filtering (Meta Virtual Monitor / extension Graphics Adapter)",
+      "Cleaned dedicated GPU accelerator tag to concise RTX3080 (removing misleading IGPU_ prefix on dedicated GPUs)",
+      "Eliminated rapid-click and pre-mount IPC race conditions on model switching with serialized save queues and monotonic sequence guards",
+    ],
+  },
   {
     version: "0.1.0",
     date: "2026-12-24",

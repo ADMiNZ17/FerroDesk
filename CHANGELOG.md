@@ -10,11 +10,39 @@ Releases follow a strict 3-bucket scheme:
 
 | Bucket | Position | Meaning | Examples |
 | :--- | :--- | :--- | :--- |
-| **Frameworks / Integrations** | `MAJOR` (`vX.0.0`) | Modular AI runtime integrations, hardware backends, installer distribution merges, or major external protocol integrations. | `v0.x.x` = standalone multi-framework preview stage; `v1.0.0` = unified OpenVINO + CUDA + Lemonade online resource manifest merge. |
-| **Major UI / UX** | `MINOR` (`v0.Y.0`) | New user-facing workflows, redesigns, major views, or onboarding/editor suites. | `v0.1.0` = baseline suite (Onboarding, Hybrid XLSX Studio, City Window Glass UI); `v0.2.0` = major UI/UX redesign. |
-| **Minor Fix & QoS** | `PATCH` (`v0.1.Z`) | Bug fixes, GPU/CPU efficiency tuning, OOXML edge cases, accessibility, and Quality-of-Service polish. | `v0.1.1` = QoS/bug fix patch. |
+| **Frameworks / Integrations** | `MAJOR` (`vX.0.0`) | Modular AI runtime integrations, hardware backends, installer distribution merges, or major external protocol integrations. | `v0.x.x` = standalone single-vendor preview stage; `v1.x.x` = Dual-Framework AMD Lemonade + NVIDIA CUDA distribution. |
+| **Major UI / UX** | `MINOR` (`vX.Y.0`) | New user-facing workflows, redesigns, major views, or onboarding/editor suites. | `v0.1.0` = baseline suite (Onboarding, Hybrid XLSX Studio, City Window Glass UI); `v1.1.x` = Full Non-IT Clean Mode & hardware-adaptive AI UI. |
+| **Minor Fix & QoS** | `PATCH` (`vX.Y.Z`) | Bug fixes, GPU/CPU efficiency tuning, OOXML edge cases, accessibility, and Quality-of-Service polish. | `v1.1.1` = NPU regex fix, virtual GPU filtering, concise GPU tags & serialized IPC race fixes. |
 
 Machine-readable release metadata is maintained in [docs/releases/versions.json](docs/releases/versions.json) and mirrored in `Automation/src/data/versions.ts` (which powers the in-app **What's New** modal).
+
+---
+
+## [1.1.1] - 2026-12-26
+
+**Edition:** **Dual-Framework Edition (AMD + NVIDIA — `--no-default-features --features ai-lemonade,ai-cuda`)**  
+**Download:** [FerroDesk v1.1.1 Release](https://github.com/ADMiNZ17/FerroDesk/releases/tag/v1.1.1)  
+**Upcoming Track:** Intel OpenVINO Edition (`ai-openvino`) & Unified 3-Vendor Online Resource Manifest
+
+### Frameworks / Integrations
+- Unified **Dual-Framework** Windows `FerroDesk.exe` & `Setup.exe` compiled with `npx tauri build --bundles nsis --features ai-lemonade,ai-cuda -- --no-default-features`, automatically routing to **AMD Lemonade / Ryzen AI XDNA 1 NPU** or **NVIDIA CUDA** based on detected hardware while honoring explicit user framework selections.
+- Native **NVIDIA CUDA `llama-server` auto-downloader** installing into `%LOCALAPPDATA%\FerroDesk\bin\llama-cuda` with deterministic clean-exit VRAM release on application shutdown.
+- **Streaming Hugging Face GGUF model downloader** saving verified quantized models into `%LOCALAPPDATA%\FerroDesk\models\gguf` with live progress telemetry.
+- Optional Python **`cuda_worker`** (`Automation/cuda_worker/cuda_server.py` + `setup_cuda_worker.ps1`) powered by **PyTorch CUDA** and **ONNX Runtime GPU**, complementing the existing AMD `npu_worker` (`VitisAIExecutionProvider`).
+
+### Major UI / UX
+- **Full Non-IT Clean Mode** when Developer Mode is OFF across Settings, Analytics AI, Onboarding, Sidebar, and TopBar:
+  - Plain-English **`Recommended`**, **`Available`**, and **`Not supported`** model compatibility badges with unsupported-model download guardrails.
+  - Friendly single **Local AI Engine** card with 1-click setup, start/stop, and health check — zero `CUDA`, `Lemonade`, `VRAM`, `XDNA`, or CLI jargon.
+- Full technical telemetry preserved whenever **Developer Mode** is ON, with hardware-adaptive Settings & Analytics views.
+- **Multi-GPU `?` hover tooltip** distinguishing `GPU0 Dedicated` vs `GPU1 Integrated APU` with per-adapter VRAM details.
+- **Live GGUF download progress bar** and instant persisted model selection synced across tabs.
+
+### Minor Fixes & QoS
+- Fixed Windows `\bNPU\b` regex false-positive that mistakenly matched `USB Input Device` during hardware detection.
+- Added virtual display adapter priority filtering excluding `Meta Virtual Monitor` and `extension Graphics Adapter` so primary physical GPUs are always selected first.
+- Condensed discrete GPU accelerator badges to concise tags (e.g., `RTX3080`) for cleaner status indicators.
+- Serialized IPC model/framework switching to eliminate race conditions on rapid user toggles.
 
 ---
 

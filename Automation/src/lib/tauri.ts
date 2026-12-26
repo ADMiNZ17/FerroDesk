@@ -16,6 +16,7 @@ import type {
   CreateCashflowInput,
   CreateFilingInput,
   CreateFixedAssetInput,
+  CudaRuntimeStatus,
   DashboardSnapshot,
   DisposeFixedAssetInput,
   DocNoAvailability,
@@ -1099,6 +1100,100 @@ export async function setWorkspaceRoot(path: string): Promise<BootstrapStatus> {
     templates_dir: `${path}\\Templete`,
   };
   return { ...previewBootstrapStatus };
+}
+
+export async function setActiveAiFramework(
+  framework: string
+): Promise<BootstrapStatus> {
+  if (isTauriRuntime()) {
+    return invoke<BootstrapStatus>("set_active_ai_framework", { framework });
+  }
+  previewBootstrapStatus = {
+    ...previewBootstrapStatus,
+    active_ai_framework: framework,
+  };
+  return { ...previewBootstrapStatus };
+}
+
+// --- Phase 2: Managed NVIDIA CUDA Runtime (llama-server + cuda_worker) ---
+
+let previewCudaRuntime: CudaRuntimeStatus = {
+  llama_server_installed: false,
+  llama_server_path: "",
+  llama_server_running: false,
+  running_model_id: null,
+  endpoint: "http://127.0.0.1:13305/v1",
+  models_dir: "%LOCALAPPDATA%\\FerroDesk\\models\\gguf",
+  cuda_worker_venv_ready: false,
+  cuda_worker_online: false,
+  cuda_worker_provider: "CUDAExecutionProvider (Preview)",
+  gpu_name: "NVIDIA GeForce RTX 3080 (Preview)",
+  vram_total_mb: 10240,
+  vram_free_mb: 9120,
+  message: "Browser preview: open desktop app for live NVIDIA CUDA runtime.",
+};
+
+export async function getCudaRuntimeStatus(): Promise<CudaRuntimeStatus> {
+  if (isTauriRuntime()) {
+    return invoke<CudaRuntimeStatus>("get_cuda_runtime_status");
+  }
+  return { ...previewCudaRuntime };
+}
+
+export async function ensureCudaLlamaServerBinary(): Promise<string> {
+  if (isTauriRuntime()) {
+    return invoke<string>("ensure_cuda_llama_server_binary");
+  }
+  previewCudaRuntime = {
+    ...previewCudaRuntime,
+    llama_server_installed: true,
+    llama_server_path: "%LOCALAPPDATA%\\FerroDesk\\bin\\llama-cuda\\llama-server.exe",
+    message: "Browser preview: llama-server CUDA engine installed.",
+  };
+  return previewCudaRuntime.message;
+}
+
+export async function startCudaLlamaServer(
+  modelId: string
+): Promise<CudaRuntimeStatus> {
+  if (isTauriRuntime()) {
+    return invoke<CudaRuntimeStatus>("start_cuda_llama_server", { modelId });
+  }
+  previewCudaRuntime = {
+    ...previewCudaRuntime,
+    llama_server_installed: true,
+    llama_server_running: true,
+    running_model_id: modelId,
+    message: `Browser preview: llama-server running ${modelId} on :13305.`,
+  };
+  return { ...previewCudaRuntime };
+}
+
+export async function stopCudaLlamaServer(): Promise<CudaRuntimeStatus> {
+  if (isTauriRuntime()) {
+    return invoke<CudaRuntimeStatus>("stop_cuda_llama_server");
+  }
+  previewCudaRuntime = {
+    ...previewCudaRuntime,
+    llama_server_running: false,
+    running_model_id: null,
+    message: "Browser preview: llama-server stopped.",
+  };
+  return { ...previewCudaRuntime };
+}
+
+export async function runCudaWorkerBenchmark(): Promise<NpuBenchmarkResult> {
+  if (isTauriRuntime()) {
+    return invoke<NpuBenchmarkResult>("run_cuda_worker_benchmark");
+  }
+  return {
+    provider: "CUDAExecutionProvider (Preview)",
+    npu_hardware_active: false,
+    iterations: 12,
+    total_ms: 42.0,
+    avg_ms_per_query: 3.5,
+    message: "Browser preview simulated NVIDIA CUDA GPU benchmark.",
+  };
 }
 
 export async function restoreExistingWorkspace(
