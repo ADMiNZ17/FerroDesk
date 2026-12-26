@@ -6,6 +6,7 @@
   const REPO_BRANCH = "main";
   const REPO_BASE = `https://github.com/${REPO_OWNER}/${REPO_NAME}`;
   const RAW_README_URL = `https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${REPO_BRANCH}/README.md`;
+  const RELEASE_V111_URL = `${REPO_BASE}/releases/tag/v1.1.1`;
   const RELEASE_V010_URL = `${REPO_BASE}/releases/tag/v0.1.0`;
   const THEME_STORAGE_KEY = "ferrodesk_docs_theme";
 
@@ -13,6 +14,34 @@
      Embedded Offline Fallbacks
      ------------------------------------------------------------------------ */
   const FALLBACK_RELEASES = [
+    {
+      version: "1.1.1",
+      date: "2026-12-26",
+      edition: "Dual-Framework Edition (AMD + NVIDIA)",
+      download_url: RELEASE_V111_URL,
+      title:
+        "FerroDesk v1.1.1 — Dual-Framework Edition (AMD + NVIDIA) & Full Non-IT Clean Mode",
+      stage:
+        "Dual-Framework Release — AMD Lemonade + NVIDIA CUDA (--features ai-lemonade,ai-cuda); Intel OpenVINO upcoming",
+      frameworks: [
+        "Dual-Framework Windows FerroDesk.exe & Setup.exe (--no-default-features --features ai-lemonade,ai-cuda) supporting BOTH AMD Lemonade / Ryzen AI XDNA 1 NPU and NVIDIA CUDA with hardware-aware auto-routing",
+        "NVIDIA CUDA llama-server auto-downloader into %LOCALAPPDATA%\\FerroDesk\\bin\\llama-cuda with deterministic clean-exit VRAM release on shutdown",
+        "Streaming Hugging Face GGUF model downloader into %LOCALAPPDATA%\\FerroDesk\\models\\gguf with resumable verification and live progress telemetry",
+        "Optional Python cuda_worker powered by PyTorch CUDA and ONNX Runtime GPU alongside the AMD npu_worker (VitisAIExecutionProvider)",
+      ],
+      ui_ux: [
+        "Full Non-IT Clean Mode when Developer Mode is OFF: plain-English Recommended / Available / Not supported model badges, friendly Local AI Engine card, unsupported-model download guardrail, and zero CUDA/Lemonade/VRAM/CLI jargon across views",
+        "Full technical detail preserved when Developer Mode is ON with hardware-adaptive Settings & Analytics views",
+        "Multi-GPU ? hover tooltip distinguishing GPU0 Dedicated vs GPU1 Integrated APU with per-adapter VRAM details",
+        "Live GGUF download progress bar & instant persisted model selection synced across Settings, Analytics AI, and Chat tabs",
+      ],
+      fixes_qos: [
+        "Fixed Windows \\bNPU\\b regex false-positive matching USB Input Device during hardware auto-detection",
+        "Virtual display adapter priority filtering excluding Meta Virtual Monitor and extension Graphics Adapter in favor of real discrete/integrated GPUs",
+        "Concise RTX3080 accelerator tag formatting for cleaner hardware status badges",
+        "Serialized IPC race-condition fixes preventing state conflicts during rapid model or framework switching",
+      ],
+    },
     {
       version: "0.1.0",
       date: "2026-12-24",
@@ -42,26 +71,27 @@
     },
   ];
 
-  const FALLBACK_README_MD = `# FerroDesk — Business Automation Suite (v0.1.0 AMD Edition)
+  const FALLBACK_README_MD = `# FerroDesk — Business Automation Suite (v1.1.1 Dual-Framework AMD + NVIDIA)
 
-> Offline-first Windows desktop business automation built with **Rust**, **Tauri v2**, **React 19**, **SQLite WAL**, pure-Rust **OOXML**, and modular **Edge AI**.
+> Offline-first Windows desktop business automation built with **Rust**, **Tauri v2**, **React 19**, **SQLite WAL**, pure-Rust **OOXML**, and modular **Edge AI** (AMD Lemonade + NVIDIA CUDA live in v1.1.1).
 
 ## Quick Links
-- **Download v0.1.0 (AMD Edition):** [GitHub Release v0.1.0](${RELEASE_V010_URL})
+- **Download v1.1.1 (Dual-Framework AMD + NVIDIA):** [GitHub Release v1.1.1](${RELEASE_V111_URL})
+- **Baseline Release v0.1.0 (AMD Edition):** [GitHub Release v0.1.0](${RELEASE_V010_URL})
 - **Source Repository:** [github.com/${REPO_OWNER}/${REPO_NAME}](${REPO_BASE})
 - **Edit This README:** [Modify README.md on GitHub](${REPO_BASE}/edit/${REPO_BRANCH}/README.md)
 
 ## Key Capabilities
 1. **Business Filings & Hybrid XLSX Studio:** Quotations, Invoices, Local Orders, Service Orders with in-app multi-sheet editing AND direct Excel/LibreOffice launch + Reload & Sync.
 2. **Deterministic Malaysia LHDN Cashflow & TCC:** Integer \`sen\` accounting in SQLite WAL, Section 33 allowable expenses, Schedule 3 Fixed Assets, and 1-click yearly Tax Pack ZIP export.
-3. **Hardware-Aware Modular Edge AI:** First release targets **AMD Ryzen iGPU (Lemonade)** and **AMD Ryzen AI XDNA NPU**, with isolated feature flags ready for **NVIDIA CUDA** and **Intel OpenVINO**.
+3. **Dual-Framework Hardware-Aware Edge AI:** \`v1.1.1\` ships unified **AMD Ryzen iGPU / Lemonade + XDNA 1 NPU** and **NVIDIA GeForce RTX / CUDA** (\`llama-server\` auto-downloader, streaming GGUF models, Python \`cuda_worker\`, and Full Non-IT Clean Mode), with **Intel OpenVINO** upcoming.
 
-## Build From Source (AMD Hardware Edition)
+## Build From Source (Dual-Framework AMD + NVIDIA Edition)
 \`\`\`powershell
 git clone https://github.com/ADMiNZ17/FerroDesk.git
 cd FerroDesk/Automation
 npm install
-npx tauri build --bundles nsis -- --no-default-features --features ai-lemonade
+npx tauri build --bundles nsis --features ai-lemonade,ai-cuda -- --no-default-features
 \`\`\`
 
 *(Offline preview rendered. Click "Reload Live README" when online to pull the full README.md from GitHub.)*`;
@@ -105,10 +135,16 @@ npx tauri build --bundles nsis -- --no-default-features --features ai-lemonade
         "Live weather/time office window scenery with QoS event-driven calm-weather canvas idle pause.",
     },
     {
+      path: "Automation/src/lib/hardwareUi.ts",
+      category: "Frontend",
+      summary:
+        "Deterministic AMD/NVIDIA/Cloud model compatibility scoring (Recommended / Available / Not supported) and Full Non-IT Clean Mode UI helpers.",
+    },
+    {
       path: "Automation/src/views/SettingsView.tsx",
       category: "Frontend",
       summary:
-        "Hardware Check & Multi-Vendor AI Framework selector, Accessibility, QoS tiers, and Company Setup trigger.",
+        "Hardware-adaptive Settings: Full Non-IT Clean Mode Local AI Engine card, multi-GPU ? tooltip, Accessibility, QoS tiers, and Company Setup trigger.",
     },
     {
       path: "Automation/src/views/FilingsView.tsx",
@@ -179,22 +215,42 @@ npx tauri build --bundles nsis -- --no-default-features --features ai-lemonade
         "Pure-Rust zero-COM OOXML engine preserving styles, sharedStrings count/uniqueCount, calcChain, and logo drawings.",
     },
     {
+      path: "Automation/src-tauri/src/cuda_runtime.rs",
+      category: "Rust Backend",
+      summary:
+        "NVIDIA CUDA llama-server auto-downloader (%LOCALAPPDATA%/FerroDesk/bin/llama-cuda), streaming Hugging Face GGUF downloader, and clean-exit VRAM release.",
+    },
+    {
       path: "Automation/src-tauri/src/ai_backends/lemonade.rs",
       category: "Rust Backend",
       summary:
-        "AMD Lemonade / Ryzen AI backend adapter (compiled in v0.1.0 AMD Hardware Edition).",
+        "AMD Lemonade / Ryzen AI backend adapter (live in v1.1.1 Dual-Framework Edition & v0.1.0 AMD baseline).",
     },
     {
       path: "Automation/src-tauri/src/ai_backends/cuda.rs",
       category: "Rust Backend",
       summary:
-        "Feature-gated NVIDIA CUDA backend adapter (--features ai-cuda).",
+        "NVIDIA CUDA backend adapter (live in v1.1.1 Dual-Framework Edition via --features ai-cuda).",
     },
     {
       path: "Automation/src-tauri/src/ai_backends/openvino.rs",
       category: "Rust Backend",
       summary:
-        "Feature-gated Intel OpenVINO backend adapter (--features ai-openvino).",
+        "Feature-gated Intel OpenVINO backend adapter (--features ai-openvino, upcoming).",
+    },
+
+    // AI Workers
+    {
+      path: "Automation/cuda_worker/cuda_server.py",
+      category: "AI Workers",
+      summary:
+        "Optional Python NVIDIA CUDA worker providing PyTorch CUDA and ONNX Runtime GPU inference/embedding services.",
+    },
+    {
+      path: "Automation/cuda_worker/setup_cuda_worker.ps1",
+      category: "AI Workers",
+      summary:
+        "Windows PowerShell installer creating an isolated virtual environment with PyTorch CUDA and ONNX Runtime GPU.",
     },
 
     // Installer
@@ -424,11 +480,13 @@ npx tauri build --bundles nsis -- --no-default-features --features ai-lemonade
     if (list.length === 0) return FALLBACK_RELEASES;
 
     return list.map((item) => ({
-      version: String(item.version || "0.1.0"),
-      date: String(item.date || "2026-12-24"),
-      edition: item.edition ? String(item.edition) : "AMD Hardware Edition",
+      version: String(item.version || "1.1.1"),
+      date: String(item.date || "2026-12-26"),
+      edition: item.edition
+        ? String(item.edition)
+        : "Dual-Framework Edition (AMD + NVIDIA)",
       download_url: sanitizeUrl(
-        item.release_url || item.download_url || RELEASE_V010_URL
+        item.release_url || item.download_url || RELEASE_V111_URL
       ),
       title: String(item.title || "FerroDesk Release"),
       stage: String(item.stage || ""),
@@ -561,7 +619,7 @@ npx tauri build --bundles nsis -- --no-default-features --features ai-lemonade
       })
       .catch(() => {
         if (statusEl) {
-          statusEl.textContent = "Showing embedded v0.1.0 release feed (offline-ready)";
+          statusEl.textContent = "Showing embedded v1.1.1 release feed (offline-ready)";
         }
       });
   }
@@ -580,6 +638,7 @@ npx tauri build --bundles nsis -- --no-default-features --features ai-lemonade
       "All",
       "Frontend",
       "Rust Backend",
+      "AI Workers",
       "Installer",
       "Templates",
       "AI Context Docs",

@@ -231,12 +231,52 @@ fn infer_npu_vendor(npu_name: Option<&str>, cpu_vendor: &str) -> Option<String> 
 }
 
 fn is_virtual_display_adapter(gpu: &GpuDeviceInfo) -> bool {
-    let lower = gpu.name.to_lowercase();
+    let lower = format!("{} {}", gpu.name, gpu.vendor).to_lowercase();
     lower.contains("microsoft basic display")
         || lower.contains("microsoft remote display")
         || lower.contains("parsec virtual")
         || lower.contains("virtual desktop")
         || lower.contains("citrix indirect")
+        || lower.contains("meta virtual")
+        || lower.contains("extension graphics adapter")
+        || lower.contains("actions microelectronics")
+        || lower.contains("virtual display")
+        || lower.contains("spacedesk")
+        || lower.contains("iddsampledriver")
+}
+
+fn gpu_priority_rank(gpu: &GpuDeviceInfo) -> u8 {
+    if is_virtual_display_adapter(gpu) {
+        return 4;
+    }
+    let lower = gpu.name.to_lowercase();
+    if gpu.vendor.eq_ignore_ascii_case("NVIDIA") {
+        return 0;
+    }
+    // Discrete AMD/Intel GPUs (RX / Arc / > 2 GB dedicated VRAM) ahead of integrated APUs
+    let looks_integrated = lower.contains("radeon(tm) graphics")
+        || lower.contains("radeon graphics")
+        || lower.contains("uhd graphics")
+        || lower.contains("iris")
+        || lower.contains("vega")
+        || lower.contains("780m")
+        || lower.contains("880m")
+        || lower.contains("890m");
+    if !looks_integrated && gpu.vram_mb >= 3072 {
+        return 1;
+    }
+    if gpu.vendor.eq_ignore_ascii_case("AMD") || gpu.vendor.eq_ignore_ascii_case("Intel") {
+        return 2;
+    }
+    3
+}
+
+fn sort_gpus_by_priority(gpus: &mut [GpuDeviceInfo]) {
+    gpus.sort_by(|a, b| {
+        gpu_priority_rank(a)
+            .cmp(&gpu_priority_rank(b))
+            .then_with(|| b.vram_mb.cmp(&a.vram_mb))
+    });
 }
 
 fn is_capable_nvidia_gpu(gpu: &GpuDeviceInfo) -> bool {
@@ -527,8 +567,11 @@ Get-CimInstance Win32_VideoController | ForEach-Object {
     }
 }
 $npu = Get-CimInstance Win32_PnPEntity | Where-Object {
-    $_.PNPClass -eq 'ComputeAccelerator' -or
-    $_.Name -match 'NPU|IPU Device|AI Boost|Neural|Hexagon|XDNA|Ryzen AI'
+    ($_.PNPClass -eq 'ComputeAccelerator') -or (
+        $_.PNPClass -ne 'HIDClass' -and
+        $_.PNPClass -ne 'USB' -and
+        $_.Name -match '\bNPU\b|IPU Device|AI Boost|Neural Processing|Neural Processor|Hexagon|XDNA|Ryzen AI'
+    )
 } | Select-Object -First 1
 $ramGb = if ($cs -and $cs.TotalPhysicalMemory) { [math]::Round(($cs.TotalPhysicalMemory / 1GB), 1) } else { 0.0 }
 $cpuName = if ($cpu -and $cpu.Name) { $cpu.Name.Trim() } else { '' }
@@ -643,6 +686,9 @@ pub fn detect_system_hardware() -> SystemHardwareReport {
             });
         }
     }
+
+    // Sort GPUs so primary physical discrete GPU is always gpus[0] and virtual adapters are last
+    sort_gpus_by_priority(&mut gpus);
 
     let npu_name = cim
         .npu_name
@@ -794,5 +840,42 @@ mod tests {
         assert_eq!(hw.recommended_tier, "4B");
         assert!(hw.rust_backend.contains("FerroDesk"));
         assert_eq!(hw.available_runtimes, vec!["lemonade".to_string()]);
+    }
+
+    #[test]
+    fn test_gpu_priority_sorting_and_virtual_adapter_filtering() {
+        let mut gpus = vec![
+            GpuDeviceInfo {
+                name: "extension Graphics Adapter".to_string(),
+                vendor: "Actions Microelectronics Co., Ltd.".to_string(),
+                vram_mb: 0,
+            },
+            GpuDeviceInfo {
+                name: "Meta Virtual Monitor".to_string(),
+                vendor: "Meta Inc.".to_string(),
+                vram_mb: 0,
+            },
+            GpuDeviceInfo {
+                name: "AMD Radeon(TM) Graphics".to_string(),
+                vendor: "AMD".to_string(),
+                vram_mb: 512,
+            },
+            GpuDeviceInfo {
+                name: "NVIDIA GeForce RTX 3080".to_string(),
+                vendor: "NVIDIA".to_string(),
+                vram_mb: 10240,
+            },
+        ];
+
+        assert!(is_virtual_display_adapter(&gpus[0]));
+        assert!(is_virtual_display_adapter(&gpus[1]));
+        assert!(!is_virtual_display_adapter(&gpus[2]));
+        assert!(!is_virtual_display_adapter(&gpus[3]));
+
+        sort_gpus_by_priority(&mut gpus);
+        assert_eq!(gpus[0].name, "NVIDIA GeForce RTX 3080");
+        assert_eq!(gpus[1].name, "AMD Radeon(TM) Graphics");
+        assert!(is_virtual_display_adapter(&gpus[2]));
+        assert!(is_virtual_display_adapter(&gpus[3]));
     }
 }

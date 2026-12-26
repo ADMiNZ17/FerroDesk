@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use zip::ZipArchive;
 
 const POINTER_DIR_NAME: &str = "FerroDesk";
@@ -20,6 +21,8 @@ pub struct WorkspacePointer {
     pub templates_dir: String,
     #[serde(default)]
     pub ai_framework: String,
+    #[serde(default)]
+    pub ai_framework_explicit: bool,
     #[serde(default)]
     pub installed_mode: bool,
 }
@@ -328,6 +331,7 @@ pub fn save_active_ai_framework(framework: &str) -> Result<WorkspacePointer, Str
         workspace_root: root.to_string_lossy().to_string(),
         templates_dir: root.join("Templete").to_string_lossy().to_string(),
         ai_framework: String::new(),
+        ai_framework_explicit: false,
         installed_mode: false,
     });
     if ptr.workspace_root.trim().is_empty() {
@@ -340,6 +344,7 @@ pub fn save_active_ai_framework(framework: &str) -> Result<WorkspacePointer, Str
             .to_string();
     }
     ptr.ai_framework = normalized;
+    ptr.ai_framework_explicit = true;
 
     save_workspace_pointer(&ptr)?;
     Ok(ptr)
@@ -435,15 +440,116 @@ fn inspect_sqlite_bootstrap(root: &Path, db_path: &Path) -> (bool, bool, bool, O
             |r| r.get::<_, String>(0),
         )
         .ok()
-        .map(|engine| match engine.trim().to_uppercase().as_str() {
-            "CLOUD_API" | "CLOUD_ONLY" => "CLOUD_ONLY".to_string(),
-            "CUDA_NVIDIA" | "CUDA" => "CUDA_NVIDIA".to_string(),
-            "OPENVINO_INTEL" | "OPENVINO" => "OPENVINO_INTEL".to_string(),
-            _ => "LEMONADE_AMD".to_string(),
+        .and_then(|engine| match engine.trim().to_uppercase().as_str() {
+            "CLOUD_API" | "CLOUD_ONLY" => Some("CLOUD_ONLY".to_string()),
+            "CUDA_NVIDIA" | "CUDA" => Some("CUDA_NVIDIA".to_string()),
+            "OPENVINO_INTEL" | "OPENVINO" => Some("OPENVINO_INTEL".to_string()),
+            "LEMONADE_AMD" | "LEMONADE" => Some("LEMONADE_AMD".to_string()),
+            // Slot routing defaults like IGPU_780M / NPU_XDNA1 are hardware-agnostic
+            // and must not override hardware auto-detection in dual-framework builds.
+            _ => None,
         })
     });
 
     (setup_completed, has_company_logo, existing_data, db_framework)
+}
+
+/// Maps compiled Cargo AI feature flags (`ai-cuda`, `ai-lemonade`, `ai-openvino`)
+/// to canonical framework IDs, honors explicit user selections when compiled,
+/// and upgrades legacy non-explicit `LEMONADE_AMD` defaults to `CUDA_NVIDIA`
+/// on NVIDIA machines where AMD Lemonade CLI is not installed.
+pub fn resolve_effective_ai_framework_with_runtimes(
+    persisted: Option<&str>,
+    enabled_features: &[String],
+    hw_recommended: Option<&str>,
+    detected_runtimes: &[String],
+    explicit_user_choice: bool,
+) -> String {
+    let mut compiled: Vec<&'static str> = Vec::new();
+    for feat in enabled_features {
+        match feat.trim().to_lowercase().as_str() {
+            "ai-cuda" => {
+                if !compiled.contains(&"CUDA_NVIDIA") {
+                    compiled.push("CUDA_NVIDIA");
+                }
+            }
+            "ai-lemonade" => {
+                if !compiled.contains(&"LEMONADE_AMD") {
+                    compiled.push("LEMONADE_AMD");
+                }
+            }
+            "ai-openvino" => {
+                if !compiled.contains(&"OPENVINO_INTEL") {
+                    compiled.push("OPENVINO_INTEL");
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let hw_norm = hw_recommended
+        .map(|hw| crate::ai_backends::normalize_framework_id(hw))
+        .filter(|s| !s.is_empty());
+
+    if let Some(raw) = persisted {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case("AUTO") {
+            let norm = crate::ai_backends::normalize_framework_id(trimmed);
+            if norm == "CLOUD_ONLY" || compiled.contains(&norm.as_str()) {
+                let has_lemonade_cli = detected_runtimes
+                    .iter()
+                    .any(|r| r.eq_ignore_ascii_case("lemonade"));
+                let is_stale_v010_lemonade_on_nvidia = !explicit_user_choice
+                    && norm == "LEMONADE_AMD"
+                    && hw_norm.as_deref() == Some("CUDA_NVIDIA")
+                    && compiled.contains(&"CUDA_NVIDIA")
+                    && !has_lemonade_cli;
+                if is_stale_v010_lemonade_on_nvidia {
+                    return "CUDA_NVIDIA".to_string();
+                }
+                return norm;
+            }
+        }
+    }
+
+    if let Some(norm) = hw_norm {
+        if norm == "CLOUD_ONLY" || compiled.contains(&norm.as_str()) {
+            return norm;
+        }
+    }
+
+    // Prefer deterministic compiled local framework order when no hardware hint applies
+    for preferred in ["CUDA_NVIDIA", "LEMONADE_AMD", "OPENVINO_INTEL"] {
+        if compiled.contains(&preferred) {
+            return preferred.to_string();
+        }
+    }
+
+    "CLOUD_ONLY".to_string()
+}
+
+/// Convenience wrapper for compiled-feature framework resolution assuming explicit persisted values.
+#[allow(dead_code)]
+pub fn resolve_effective_ai_framework(
+    persisted: Option<&str>,
+    enabled_features: &[String],
+    hw_recommended: Option<&str>,
+) -> String {
+    resolve_effective_ai_framework_with_runtimes(
+        persisted,
+        enabled_features,
+        hw_recommended,
+        &[],
+        true,
+    )
+}
+
+fn cached_hardware_framework_context() -> &'static (String, Vec<String>) {
+    static CACHED_HW_CTX: OnceLock<(String, Vec<String>)> = OnceLock::new();
+    CACHED_HW_CTX.get_or_init(|| {
+        let report = crate::hardware::detect_system_hardware();
+        (report.recommended_framework, report.detected_runtimes)
+    })
 }
 
 pub fn build_bootstrap_status(root: &Path, pointer: Option<&WorkspacePointer>) -> BootstrapStatus {
@@ -464,11 +570,32 @@ pub fn build_bootstrap_status(root: &Path, pointer: Option<&WorkspacePointer>) -
     let (setup_completed, has_company_logo, existing_data_detected, db_framework) =
         inspect_sqlite_bootstrap(root, &db_path);
 
-    let active_ai_framework = pointer
+    let pointer_fw = pointer
         .map(|p| p.ai_framework.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .or(db_framework)
-        .unwrap_or_else(|| "LEMONADE_AMD".to_string());
+        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("AUTO"));
+    let pointer_explicit = pointer.map(|p| p.ai_framework_explicit).unwrap_or(false);
+    let db_explicit = db_framework.is_some();
+
+    let (persisted_framework, explicit_user_choice) = match pointer_fw {
+        Some(pfw) => (Some(pfw), pointer_explicit || db_explicit),
+        None => (db_framework, db_explicit),
+    };
+
+    let enabled_features = crate::ai_backends::enabled_features();
+    let (hw_rec, detected_runtimes): (Option<&str>, &[String]) = if enabled_features.len() > 1 {
+        let (rec, runtimes) = cached_hardware_framework_context();
+        (Some(rec.as_str()), runtimes.as_slice())
+    } else {
+        (None, &[])
+    };
+
+    let active_ai_framework = resolve_effective_ai_framework_with_runtimes(
+        persisted_framework.as_deref(),
+        &enabled_features,
+        hw_rec,
+        detected_runtimes,
+        explicit_user_choice,
+    );
 
     BootstrapStatus {
         workspace_root: root.to_string_lossy().to_string(),
@@ -489,6 +616,35 @@ pub fn get_bootstrap_status() -> Result<BootstrapStatus, String> {
     Ok(build_bootstrap_status(&root, pointer.as_ref()))
 }
 
+/// Switches and persists the active AI framework (validated against compiled features),
+/// syncs `company_profile.preferred_ai_framework` if the workspace DB exists, and returns
+/// the refreshed `BootstrapStatus`.
+pub fn set_active_ai_framework(framework: String) -> Result<BootstrapStatus, String> {
+    let canonical = crate::ai_backends::normalize_framework_id(&framework);
+    let compiled = crate::ai_backends::compiled_frameworks();
+    if !compiled.contains(&canonical.as_str()) {
+        return Err(format!(
+            "AI framework '{canonical}' is not enabled in this FerroDesk build (compiled: {}).",
+            compiled.join(", ")
+        ));
+    }
+
+    save_active_ai_framework(&canonical)?;
+
+    let root = resolve_ssm_root();
+    let db_path = resolve_database_path(&root);
+    if db_path.is_file() {
+        if let Ok(conn) = Connection::open(&db_path) {
+            let _ = conn.execute(
+                "UPDATE company_profile SET preferred_ai_framework = ?1 WHERE id = 1",
+                rusqlite::params![canonical],
+            );
+        }
+    }
+
+    get_bootstrap_status()
+}
+
 /// Switches the active workspace directory, writes `%LOCALAPPDATA%\FerroDesk\workspace.json`,
 /// syncs `%PROGRAMDATA%\FerroDesk\workspace.json` if writable, and ensures workspace folders exist.
 pub fn set_workspace_root(path: String) -> Result<BootstrapStatus, String> {
@@ -501,14 +657,29 @@ pub fn set_workspace_root(path: String) -> Result<BootstrapStatus, String> {
     ensure_workspace_dirs(&root)?;
 
     let existing_ptr = load_workspace_pointer();
+    let enabled_features = crate::ai_backends::enabled_features();
+    let (hw_rec, detected_runtimes): (Option<&str>, &[String]) = if enabled_features.len() > 1 {
+        let (rec, runtimes) = cached_hardware_framework_context();
+        (Some(rec.as_str()), runtimes.as_slice())
+    } else {
+        (None, &[])
+    };
+    let explicit = existing_ptr
+        .as_ref()
+        .map(|p| p.ai_framework_explicit)
+        .unwrap_or(false);
+    let default_fw = resolve_effective_ai_framework_with_runtimes(
+        existing_ptr.as_ref().map(|p| p.ai_framework.as_str()),
+        &enabled_features,
+        hw_rec,
+        detected_runtimes,
+        explicit,
+    );
     let ptr = WorkspacePointer {
         workspace_root: root.to_string_lossy().to_string(),
         templates_dir: root.join("Templete").to_string_lossy().to_string(),
-        ai_framework: existing_ptr
-            .as_ref()
-            .map(|p| p.ai_framework.clone())
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| "LEMONADE_AMD".to_string()),
+        ai_framework: default_fw,
+        ai_framework_explicit: explicit,
         installed_mode: existing_ptr.as_ref().map(|p| p.installed_mode).unwrap_or(false),
     };
 
@@ -877,12 +1048,14 @@ mod tests {
             workspace_root: tmp.join("PD_WS").to_string_lossy().to_string(),
             templates_dir: tmp.join("PD_WS").join("Templete").to_string_lossy().to_string(),
             ai_framework: "CUDA_NVIDIA".to_string(),
+            ai_framework_explicit: true,
             installed_mode: true,
         };
         let la_ptr = WorkspacePointer {
             workspace_root: tmp.join("LA_WS").to_string_lossy().to_string(),
             templates_dir: tmp.join("LA_WS").join("Templete").to_string_lossy().to_string(),
             ai_framework: "OPENVINO_INTEL".to_string(),
+            ai_framework_explicit: true,
             installed_mode: false,
         };
         write_pointer_file(&pd_file, &pd_ptr).unwrap();
@@ -934,7 +1107,7 @@ mod tests {
             assert!(!fresh_status.existing_data_detected);
             assert!(!fresh_status.setup_completed);
             assert!(!fresh_status.has_company_logo);
-            assert_eq!(fresh_status.app_version, "0.1.0");
+            assert_eq!(fresh_status.app_version, "1.1.1");
 
             crate::db::seed_demo_sample_data(&conn).unwrap();
         }
@@ -1003,5 +1176,134 @@ mod tests {
         assert!(err.is_err());
 
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_resolve_effective_ai_framework_respects_compiled_features() {
+        let cuda_only = vec!["ai-cuda".to_string()];
+        let lemonade_only = vec!["ai-lemonade".to_string()];
+        let all_feats = vec![
+            "ai-lemonade".to_string(),
+            "ai-cuda".to_string(),
+            "ai-openvino".to_string(),
+        ];
+
+        // Stale LEMONADE_AMD persisted in workspace.json must be overridden to CUDA_NVIDIA in ai-cuda build
+        assert_eq!(
+            resolve_effective_ai_framework(Some("LEMONADE_AMD"), &cuda_only, Some("CUDA_NVIDIA")),
+            "CUDA_NVIDIA"
+        );
+        assert_eq!(
+            resolve_effective_ai_framework(Some("LEMONADE_AMD"), &cuda_only, None),
+            "CUDA_NVIDIA"
+        );
+
+        // CLOUD_ONLY is always permitted even in single-vendor builds
+        assert_eq!(
+            resolve_effective_ai_framework(Some("CLOUD_ONLY"), &cuda_only, Some("CUDA_NVIDIA")),
+            "CLOUD_ONLY"
+        );
+
+        // Stale CUDA_NVIDIA persisted in ai-lemonade-only build overrides to LEMONADE_AMD
+        assert_eq!(
+            resolve_effective_ai_framework(Some("CUDA_NVIDIA"), &lemonade_only, None),
+            "LEMONADE_AMD"
+        );
+
+        // In ai-all build, valid persisted framework is kept; missing persisted uses hardware rec
+        assert_eq!(
+            resolve_effective_ai_framework(Some("LEMONADE_AMD"), &all_feats, Some("CUDA_NVIDIA")),
+            "LEMONADE_AMD"
+        );
+        assert_eq!(
+            resolve_effective_ai_framework(None, &all_feats, Some("CUDA_NVIDIA")),
+            "CUDA_NVIDIA"
+        );
+
+        // Cloud-only build (no local features) always resolves to CLOUD_ONLY
+        assert_eq!(
+            resolve_effective_ai_framework(Some("CUDA_NVIDIA"), &[], Some("CUDA_NVIDIA")),
+            "CLOUD_ONLY"
+        );
+    }
+
+    #[test]
+    fn test_dual_framework_nvidia_and_amd_resolution_and_legacy_upgrade() {
+        let dual_feats = vec!["ai-lemonade".to_string(), "ai-cuda".to_string()];
+        let nvidia_runtimes = vec!["nvidia_cuda".to_string()];
+        let amd_runtimes = vec!["lemonade".to_string(), "ryzen_ai".to_string()];
+        let hybrid_runtimes = vec!["nvidia_cuda".to_string(), "lemonade".to_string()];
+
+        // 1. NVIDIA PC with no persisted choice -> auto-detects CUDA_NVIDIA
+        assert_eq!(
+            resolve_effective_ai_framework_with_runtimes(
+                None,
+                &dual_feats,
+                Some("CUDA_NVIDIA"),
+                &nvidia_runtimes,
+                false
+            ),
+            "CUDA_NVIDIA"
+        );
+
+        // 2. AMD-only PC with no persisted choice -> auto-detects LEMONADE_AMD
+        assert_eq!(
+            resolve_effective_ai_framework_with_runtimes(
+                None,
+                &dual_feats,
+                Some("LEMONADE_AMD"),
+                &amd_runtimes,
+                false
+            ),
+            "LEMONADE_AMD"
+        );
+
+        // 3. Stale v0.1.0 non-explicit LEMONADE_AMD on NVIDIA PC without Lemonade CLI -> upgrades to CUDA_NVIDIA
+        assert_eq!(
+            resolve_effective_ai_framework_with_runtimes(
+                Some("LEMONADE_AMD"),
+                &dual_feats,
+                Some("CUDA_NVIDIA"),
+                &nvidia_runtimes,
+                false
+            ),
+            "CUDA_NVIDIA"
+        );
+
+        // 4. Stale v0.1.0 non-explicit LEMONADE_AMD on hybrid PC WITH Lemonade CLI installed -> keeps LEMONADE_AMD
+        assert_eq!(
+            resolve_effective_ai_framework_with_runtimes(
+                Some("LEMONADE_AMD"),
+                &dual_feats,
+                Some("CUDA_NVIDIA"),
+                &hybrid_runtimes,
+                false
+            ),
+            "LEMONADE_AMD"
+        );
+
+        // 5. Explicit user selection via set_active_ai_framework("LEMONADE_AMD") on NVIDIA PC -> strictly honored
+        assert_eq!(
+            resolve_effective_ai_framework_with_runtimes(
+                Some("LEMONADE_AMD"),
+                &dual_feats,
+                Some("CUDA_NVIDIA"),
+                &nvidia_runtimes,
+                true
+            ),
+            "LEMONADE_AMD"
+        );
+
+        // 6. Explicit user selection via set_active_ai_framework("CUDA_NVIDIA") on AMD PC -> strictly honored
+        assert_eq!(
+            resolve_effective_ai_framework_with_runtimes(
+                Some("CUDA_NVIDIA"),
+                &dual_feats,
+                Some("LEMONADE_AMD"),
+                &amd_runtimes,
+                true
+            ),
+            "CUDA_NVIDIA"
+        );
     }
 }

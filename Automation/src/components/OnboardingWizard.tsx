@@ -31,6 +31,11 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import {
+  classifyGpus,
+  hasRealNpu,
+  resolveEffectiveFramework,
+} from "../lib/hardwareUi";
 
 export type PreferredLanguage = "EN" | "BM";
 
@@ -122,6 +127,7 @@ export interface OnboardingWizardProps {
   initialTheme?: "dark" | "light";
   initialLanguage?: PreferredLanguage;
   reducedMotion?: boolean;
+  testingMode?: boolean;
   onComplete: (payload: CompanySetupSubmitPayload) => Promise<void>;
   onRestoreWorkspace: (sourcePath: string) => Promise<void | string>;
   onPickFolder?: () => Promise<string | null>;
@@ -183,7 +189,7 @@ const AI_FRAMEWORKS: AiFrameworkOption[] = [
 const STEPS: { num: WizardStep; label: string; pillLabel: string }[] = [
   { num: 1, label: "Company Identity & Logo", pillLabel: "Company & Logo" },
   { num: 2, label: "Malaysia LHDN, Banking & Signatory", pillLabel: "Tax & Banking" },
-  { num: 3, label: "Workspace, Templates & Hardware AI", pillLabel: "Workspace & Hardware AI" },
+  { num: 3, label: "Workspace, Templates & AI Setup", pillLabel: "Workspace & AI" },
   { num: 4, label: "Starting Mode & Preferences", pillLabel: "Preferences & Finish" },
 ];
 
@@ -249,6 +255,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   initialTheme = "dark",
   initialLanguage = "EN",
   reducedMotion = false,
+  testingMode = false,
   onComplete,
   onRestoreWorkspace,
   onPickFolder,
@@ -344,10 +351,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   } | null>(null);
   const [hwScanning, setHwScanning] = useState(false);
   const [hwError, setHwError] = useState<string | null>(null);
-  const [selectedFramework, setSelectedFramework] = useState<string>(
-    bootstrapInfo?.active_ai_framework ||
-      activeHardware?.recommended_framework ||
-      "CLOUD_ONLY"
+  const [selectedFramework, setSelectedFramework] = useState<string>(() =>
+    resolveEffectiveFramework(
+      bootstrapInfo?.active_ai_framework,
+      activeHardware
+    )
   );
   const [frameworkManuallyPicked, setFrameworkManuallyPicked] = useState(
     Boolean(bootstrapInfo?.active_ai_framework)
@@ -385,20 +393,34 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
   // Auto-select recommended AI framework if user hasn't explicitly chosen one
   useEffect(() => {
-    if (!frameworkManuallyPicked && activeHardware?.recommended_framework) {
-      setSelectedFramework(activeHardware.recommended_framework);
+    if (!frameworkManuallyPicked && activeHardware) {
+      setSelectedFramework(resolveEffectiveFramework(null, activeHardware));
     }
-  }, [frameworkManuallyPicked, activeHardware?.recommended_framework]);
+  }, [frameworkManuallyPicked, activeHardware]);
 
   const effectivePrefix = useMemo(() => {
     const cleaned = sanitizeDocPrefix(docPrefix);
     return cleaned.length >= 2 ? cleaned : "COMP";
   }, [docPrefix]);
 
-  const displayVersion = (bootstrapInfo?.app_version ?? "0.1.0").replace(
+  const displayVersion = (bootstrapInfo?.app_version ?? "1.1.1").replace(
     /^v/i,
     ""
   );
+
+  const gpuInventory = useMemo(
+    () => classifyGpus(activeHardware),
+    [activeHardware]
+  );
+  const npuDetected = useMemo(
+    () => hasRealNpu(activeHardware),
+    [activeHardware]
+  );
+  const recommendedLocalFramework = useMemo(
+    () => resolveEffectiveFramework(null, activeHardware),
+    [activeHardware]
+  );
+  const supportsLocalAi = recommendedLocalFramework !== "CLOUD_ONLY";
 
   const handleCompanyNameChange = (value: string) => {
     setCompanyName(value);
@@ -1423,230 +1445,401 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 )}
               </div>
 
-              {/* Live Hardware Compatibility Card */}
-              <div className="surface-card space-y-4 rounded-2xl p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Cpu className="h-4 w-4 text-emerald-500" />
-                    <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
-                      Hardware Compatibility Check
-                    </h2>
-                    {activeHardware?.recommended_model_tier && (
-                      <span className="font-mono-num rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                        Recommended Tier: {activeHardware.recommended_model_tier}
-                      </span>
-                    )}
-                  </div>
-
-                  {onRescanHardware && (
-                    <button
-                      type="button"
-                      disabled={hwScanning}
-                      onClick={() => void handleRescanHardwareClick()}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface-elevated)] hover:text-[var(--text-primary)] disabled:opacity-50"
-                    >
-                      <RefreshCw
-                        className={`h-3.5 w-3.5 ${
-                          hwScanning && !reducedMotion ? "animate-spin" : ""
-                        }`}
-                      />
-                      {hwScanning ? "Scanning..." : "Re-Scan Hardware"}
-                    </button>
-                  )}
-                </div>
-
-                {hwError && (
-                  <p className="text-xs text-rose-500">{hwError}</p>
-                )}
-
-                {activeHardware ? (
-                  <div className="space-y-3">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                      <div className="rounded-xl bg-[var(--bg-surface-elevated)]/80 p-3">
-                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                          Processor (CPU)
-                        </p>
-                        <p
-                          className="mt-1 truncate text-xs font-semibold text-[var(--text-primary)]"
-                          title={activeHardware.cpu_name}
+              {/* AI Readiness (Clean Mode) vs Live Hardware Compatibility Card (Dev Mode) */}
+              {!testingMode ? (
+                <>
+                  <div className="surface-card space-y-3 rounded-2xl p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Sparkles className="h-4 w-4 text-emerald-500" />
+                        <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+                          AI Readiness Check
+                        </h2>
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
+                            supportsLocalAi
+                              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                              : "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
+                          }`}
                         >
-                          {activeHardware.cpu_name || "Unknown CPU"}
-                        </p>
-                        <p className="font-mono-num mt-0.5 text-[11px] text-[var(--text-muted)]">
-                          {activeHardware.cpu_cores} Cores •{" "}
-                          {activeHardware.cpu_vendor || "x64"}
-                        </p>
-                      </div>
-
-                      <div className="rounded-xl bg-[var(--bg-surface-elevated)]/80 p-3">
-                        <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                          <MemoryStick className="h-3 w-3" />
-                          Memory (RAM)
-                        </p>
-                        <p className="font-mono-num mt-1 text-xs font-semibold text-[var(--text-primary)]">
-                          {activeHardware.ram_gb.toFixed(1)} GB
-                        </p>
-                        <p
-                          className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]"
-                          title={activeHardware.os_version}
-                        >
-                          {activeHardware.os_version || "Windows"}
-                        </p>
-                      </div>
-
-                      <div className="rounded-xl bg-[var(--bg-surface-elevated)]/80 p-3">
-                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                          Graphics (GPU)
-                        </p>
-                        {activeHardware.gpus.length > 0 ? (
-                          <>
-                            <p
-                              className="mt-1 truncate text-xs font-semibold text-[var(--text-primary)]"
-                              title={activeHardware.gpus[0].name}
-                            >
-                              {activeHardware.gpus[0].name}
-                            </p>
-                            <p className="font-mono-num mt-0.5 text-[11px] text-[var(--text-muted)]">
-                              {formatVram(activeHardware.gpus[0].vram_mb)}
-                              {activeHardware.gpus.length > 1
-                                ? ` (+${activeHardware.gpus.length - 1} more)`
-                                : ""}
-                            </p>
-                          </>
-                        ) : (
-                          <p className="mt-1 text-xs text-[var(--text-muted)]">
-                            Standard Display Adapter
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="rounded-xl bg-[var(--bg-surface-elevated)]/80 p-3">
-                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                          Neural Processor (NPU)
-                        </p>
-                        <p className="mt-1 truncate text-xs font-semibold text-[var(--text-primary)]">
-                          {activeHardware.npu_name || "Not detected"}
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                          {activeHardware.npu_vendor ||
-                            "Optional for local AI"}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Detected Runtimes */}
-                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                      <span className="font-medium text-[var(--text-muted)]">
-                        Detected Runtimes:
-                      </span>
-                      {activeHardware.detected_runtimes.length > 0 ? (
-                        activeHardware.detected_runtimes.map((rt) => (
-                          <span
-                            key={rt}
-                            className="font-mono-num rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300"
-                          >
-                            {rt}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="text-[var(--text-muted)]">
-                          None installed yet (Cloud-Only works immediately)
+                          {supportsLocalAi ? "Local AI Ready" : "Cloud AI Mode"}
                         </span>
+                      </div>
+
+                      {onRescanHardware && (
+                        <button
+                          type="button"
+                          disabled={hwScanning}
+                          onClick={() => void handleRescanHardwareClick()}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface-elevated)] hover:text-[var(--text-primary)] disabled:opacity-50"
+                        >
+                          <RefreshCw
+                            className={`h-3.5 w-3.5 ${
+                              hwScanning && !reducedMotion ? "animate-spin" : ""
+                            }`}
+                          />
+                          {hwScanning ? "Checking..." : "Re-Scan"}
+                        </button>
                       )}
                     </div>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2.5 rounded-xl bg-[var(--bg-surface-elevated)]/70 p-4 text-xs text-[var(--text-muted)]">
-                    <Loader2
-                      className={`h-4 w-4 text-sky-500 ${
-                        reducedMotion ? "" : "animate-spin"
-                      }`}
-                    />
-                    <span>
-                      Hardware compatibility probe not loaded yet. Click
-                      &quot;Re-Scan Hardware&quot; to inspect CPU, GPU, NPU, and
-                      RAM.
-                    </span>
-                  </div>
-                )}
-              </div>
 
-              {/* AI Framework Selector Cards */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
-                    Preferred AI Framework
-                  </h2>
-                  <span className="text-[11px] text-[var(--text-muted)]">
-                    Switchable anytime in Settings
-                  </span>
-                </div>
+                    {hwError && (
+                      <p className="text-xs text-rose-500">{hwError}</p>
+                    )}
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {AI_FRAMEWORKS.map((fw) => {
-                    const Icon = fw.icon;
-                    const isSelected = selectedFramework === fw.id;
-                    const isRecommended =
-                      activeHardware?.recommended_framework === fw.id;
-                    return (
+                    <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                      {supportsLocalAi
+                        ? "This computer supports private, offline AI models with zero monthly cloud fees. You can also connect a Cloud AI token anytime in Settings."
+                        : "Cloud AI mode is recommended for this computer. Connect a Google Gemini, OpenAI, or OpenRouter API token in Settings whenever you are ready."}
+                    </p>
+                  </div>
+
+                  {/* Clean Mode AI Preference Cards */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+                        Preferred AI Mode
+                      </h2>
+                      <span className="text-[11px] text-[var(--text-muted)]">
+                        Switchable anytime in Settings
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <button
-                        key={fw.id}
                         type="button"
+                        disabled={!supportsLocalAi}
                         onClick={() => {
                           setFrameworkManuallyPicked(true);
-                          setSelectedFramework(fw.id);
+                          setSelectedFramework(recommendedLocalFramework);
                         }}
-                        className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition-all ${
-                          isSelected
+                        className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition-all disabled:opacity-55 ${
+                          selectedFramework !== "CLOUD_ONLY"
                             ? "border-sky-500 bg-sky-500/10 ring-1 ring-sky-500/40"
                             : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 hover:border-sky-500/40 hover:bg-[var(--bg-surface-elevated)]/70"
                         }`}
                       >
-                        <div
-                          className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-surface-elevated)] ${fw.accent}`}
-                        >
-                          <Icon className="h-4 w-4" />
+                        <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-surface-elevated)] text-emerald-500">
+                          <Sparkles className="h-4 w-4" />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-xs font-semibold text-[var(--text-primary)]">
-                              {fw.label}
+                              Private Local AI
                             </span>
-                            {isRecommended && (
-                              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                                Auto-Recommended
-                              </span>
-                            )}
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                supportsLocalAi
+                                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                  : "bg-rose-500/15 text-rose-500"
+                              }`}
+                            >
+                              {supportsLocalAi ? "Recommended" : "Not supported"}
+                            </span>
                           </div>
                           <p className="mt-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
-                            {fw.subtitle}
+                            Private on-device business assistant
                           </p>
                           <p className="mt-1 text-[10px] leading-snug text-[var(--text-muted)]">
-                            {fw.hardwareHint}
+                            Runs directly on this computer so your business data stays private and offline.
                           </p>
                         </div>
                         <span
                           className={`mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                            isSelected
+                            selectedFramework !== "CLOUD_ONLY"
                               ? "border-sky-500 bg-sky-500 text-white"
                               : "border-[var(--border-subtle)]"
                           }`}
                         >
-                          {isSelected && <Check className="h-2.5 w-2.5" />}
+                          {selectedFramework !== "CLOUD_ONLY" && (
+                            <Check className="h-2.5 w-2.5" />
+                          )}
                         </span>
                       </button>
-                    );
-                  })}
-                </div>
 
-                <div className="flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/60 px-3.5 py-2.5 text-[11px] text-[var(--text-secondary)]">
-                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-500" />
-                  <span>
-                    FerroDesk v0.1.0 isolates vendor AI runtimes via modular
-                    builds before merging online resource downloads in v1.0.0.
-                  </span>
-                </div>
-              </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFrameworkManuallyPicked(true);
+                          setSelectedFramework("CLOUD_ONLY");
+                        }}
+                        className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition-all ${
+                          selectedFramework === "CLOUD_ONLY"
+                            ? "border-sky-500 bg-sky-500/10 ring-1 ring-sky-500/40"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 hover:border-sky-500/40 hover:bg-[var(--bg-surface-elevated)]/70"
+                        }`}
+                      >
+                        <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-surface-elevated)] text-indigo-500">
+                          <Cloud className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-xs font-semibold text-[var(--text-primary)]">
+                              Cloud AI Only
+                            </span>
+                            {!supportsLocalAi && (
+                              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                Recommended
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+                            Online AI via your own API token
+                          </p>
+                          <p className="mt-1 text-[10px] leading-snug text-[var(--text-muted)]">
+                            Lightweight mode that connects to Google Gemini, OpenAI, or OpenRouter.
+                          </p>
+                        </div>
+                        <span
+                          className={`mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                            selectedFramework === "CLOUD_ONLY"
+                              ? "border-sky-500 bg-sky-500 text-white"
+                              : "border-[var(--border-subtle)]"
+                          }`}
+                        >
+                          {selectedFramework === "CLOUD_ONLY" && (
+                            <Check className="h-2.5 w-2.5" />
+                          )}
+                        </span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/60 px-3.5 py-2.5 text-[11px] text-[var(--text-secondary)]">
+                      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-500" />
+                      <span>
+                        FerroDesk v{displayVersion} automatically optimizes AI settings for your computer. You can adjust models or connect a Cloud API token anytime in Settings.
+                      </span>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Live Hardware Compatibility Card (Dev Mode) */}
+                  <div className="surface-card space-y-4 rounded-2xl p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Cpu className="h-4 w-4 text-emerald-500" />
+                        <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+                          Hardware Compatibility Check
+                        </h2>
+                        {activeHardware?.recommended_model_tier && (
+                          <span className="font-mono-num rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            Recommended Tier: {activeHardware.recommended_model_tier}
+                          </span>
+                        )}
+                      </div>
+
+                      {onRescanHardware && (
+                        <button
+                          type="button"
+                          disabled={hwScanning}
+                          onClick={() => void handleRescanHardwareClick()}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface-elevated)] hover:text-[var(--text-primary)] disabled:opacity-50"
+                        >
+                          <RefreshCw
+                            className={`h-3.5 w-3.5 ${
+                              hwScanning && !reducedMotion ? "animate-spin" : ""
+                            }`}
+                          />
+                          {hwScanning ? "Scanning..." : "Re-Scan Hardware"}
+                        </button>
+                      )}
+                    </div>
+
+                    {hwError && (
+                      <p className="text-xs text-rose-500">{hwError}</p>
+                    )}
+
+                    {activeHardware ? (
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                          <div className="rounded-xl bg-[var(--bg-surface-elevated)]/80 p-3">
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                              Processor (CPU)
+                            </p>
+                            <p
+                              className="mt-1 truncate text-xs font-semibold text-[var(--text-primary)]"
+                              title={activeHardware.cpu_name}
+                            >
+                              {activeHardware.cpu_name || "Unknown CPU"}
+                            </p>
+                            <p className="font-mono-num mt-0.5 text-[11px] text-[var(--text-muted)]">
+                              {activeHardware.cpu_cores} Cores •{" "}
+                              {activeHardware.cpu_vendor || "x64"}
+                            </p>
+                          </div>
+
+                          <div className="rounded-xl bg-[var(--bg-surface-elevated)]/80 p-3">
+                            <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                              <MemoryStick className="h-3 w-3" />
+                              Memory (RAM)
+                            </p>
+                            <p className="font-mono-num mt-1 text-xs font-semibold text-[var(--text-primary)]">
+                              {activeHardware.ram_gb.toFixed(1)} GB
+                            </p>
+                            <p
+                              className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]"
+                              title={activeHardware.os_version}
+                            >
+                              {activeHardware.os_version || "Windows"}
+                            </p>
+                          </div>
+
+                          <div className="rounded-xl bg-[var(--bg-surface-elevated)]/80 p-3">
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                              Graphics (GPU)
+                            </p>
+                            {gpuInventory.primary ? (
+                              <>
+                                <p
+                                  className="mt-1 truncate text-xs font-semibold text-[var(--text-primary)]"
+                                  title={gpuInventory.primary.name}
+                                >
+                                  {gpuInventory.primary.name}
+                                </p>
+                                <p className="font-mono-num mt-0.5 text-[11px] text-[var(--text-muted)]">
+                                  {formatVram(gpuInventory.primary.vram_mb)}
+                                  {gpuInventory.physical.length > 1
+                                    ? ` (+${gpuInventory.physical.length - 1} more)`
+                                    : ""}
+                                </p>
+                              </>
+                            ) : (
+                              <p className="mt-1 text-xs text-[var(--text-muted)]">
+                                Standard Display Adapter
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="rounded-xl bg-[var(--bg-surface-elevated)]/80 p-3">
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                              Neural Processor (NPU)
+                            </p>
+                            <p className="mt-1 truncate text-xs font-semibold text-[var(--text-primary)]">
+                              {npuDetected ? activeHardware.npu_name : "Not detected"}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                              {npuDetected
+                                ? activeHardware.npu_vendor || "Hardware NPU"
+                                : "Optional for local AI"}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Detected Runtimes */}
+                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                          <span className="font-medium text-[var(--text-muted)]">
+                            Detected Runtimes:
+                          </span>
+                          {activeHardware.detected_runtimes.length > 0 ? (
+                            activeHardware.detected_runtimes.map((rt) => (
+                              <span
+                                key={rt}
+                                className="font-mono-num rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300"
+                              >
+                                {rt}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-[var(--text-muted)]">
+                              None installed yet (Cloud-Only works immediately)
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2.5 rounded-xl bg-[var(--bg-surface-elevated)]/70 p-4 text-xs text-[var(--text-muted)]">
+                        <Loader2
+                          className={`h-4 w-4 text-sky-500 ${
+                            reducedMotion ? "" : "animate-spin"
+                          }`}
+                        />
+                        <span>
+                          Hardware compatibility probe not loaded yet. Click
+                          &quot;Re-Scan Hardware&quot; to inspect CPU, GPU, NPU, and
+                          RAM.
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* AI Framework Selector Cards */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+                        Preferred AI Framework
+                      </h2>
+                      <span className="text-[11px] text-[var(--text-muted)]">
+                        Switchable anytime in Settings
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {AI_FRAMEWORKS.map((fw) => {
+                        const Icon = fw.icon;
+                        const isSelected = selectedFramework === fw.id;
+                        const isRecommended =
+                          activeHardware?.recommended_framework === fw.id;
+                        return (
+                          <button
+                            key={fw.id}
+                            type="button"
+                            onClick={() => {
+                              setFrameworkManuallyPicked(true);
+                              setSelectedFramework(fw.id);
+                            }}
+                            className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition-all ${
+                              isSelected
+                                ? "border-sky-500 bg-sky-500/10 ring-1 ring-sky-500/40"
+                                : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 hover:border-sky-500/40 hover:bg-[var(--bg-surface-elevated)]/70"
+                            }`}
+                          >
+                            <div
+                              className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-surface-elevated)] ${fw.accent}`}
+                            >
+                              <Icon className="h-4 w-4" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-xs font-semibold text-[var(--text-primary)]">
+                                  {fw.label}
+                                </span>
+                                {isRecommended && (
+                                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                    Auto-Recommended
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+                                {fw.subtitle}
+                              </p>
+                              <p className="mt-1 text-[10px] leading-snug text-[var(--text-muted)]">
+                                {fw.hardwareHint}
+                              </p>
+                            </div>
+                            <span
+                              className={`mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                                isSelected
+                                  ? "border-sky-500 bg-sky-500 text-white"
+                                  : "border-[var(--border-subtle)]"
+                              }`}
+                            >
+                              {isSelected && <Check className="h-2.5 w-2.5" />}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/60 px-3.5 py-2.5 text-[11px] text-[var(--text-secondary)]">
+                      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-500" />
+                      <span>
+                        FerroDesk v{displayVersion} Dual-Framework Edition supports both AMD Lemonade and NVIDIA CUDA out of the box.
+                      </span>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           )}
 

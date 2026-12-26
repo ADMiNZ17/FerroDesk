@@ -3,6 +3,7 @@ mod ai_backends;
 mod chatbot;
 mod commands;
 mod company;
+mod cuda_runtime;
 mod db;
 mod excel;
 mod hardware;
@@ -61,11 +62,17 @@ pub fn run() {
             commands::list_chat_log_archives,
             commands::get_bootstrap_status,
             commands::set_workspace_root,
+            commands::set_active_ai_framework,
             commands::restore_existing_workspace,
             commands::detect_system_hardware,
             commands::detect_hardware_summary,
             commands::get_compiled_ai_frameworks,
             commands::probe_ai_framework,
+            commands::get_cuda_runtime_status,
+            commands::ensure_cuda_llama_server_binary,
+            commands::start_cuda_llama_server,
+            commands::stop_cuda_llama_server,
+            commands::run_cuda_worker_benchmark,
             commands::get_company_profile,
             commands::save_company_setup,
             commands::upload_company_logo,
@@ -78,6 +85,11 @@ pub fn run() {
             commands::import_xlsx_file,
             commands::sync_xlsx_to_database
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running FerroDesk");
+        .build(tauri::generate_context!())
+        .expect("error while building FerroDesk")
+        .run(|_app, event| {
+            if let tauri::RunEvent::Exit = event {
+                cuda_runtime::shutdown_all();
+            }
+        });
 }

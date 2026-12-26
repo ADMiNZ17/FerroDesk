@@ -502,6 +502,22 @@ export interface NpuCategorySuggestion {
   latency_ms: number;
 }
 
+export interface CudaRuntimeStatus {
+  llama_server_installed: boolean;
+  llama_server_path: string;
+  llama_server_running: boolean;
+  running_model_id: string | null;
+  endpoint: string;
+  models_dir: string;
+  cuda_worker_venv_ready: boolean;
+  cuda_worker_online: boolean;
+  cuda_worker_provider: string;
+  gpu_name: string;
+  vram_total_mb: number;
+  vram_free_mb: number;
+  message: string;
+}
+
 export interface JobProgressEvent {
   job_id: number;
   job_type: string;

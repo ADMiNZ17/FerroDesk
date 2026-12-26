@@ -72,7 +72,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   qosMode,
   logoDataUrl,
   companyLogoUrl,
-  appVersion = "0.1.0",
+  appVersion = "1.1.1",
   onOpenWhatsNew,
   onOpenXlsxStudio,
   isXlsxStudioActive = false,
@@ -259,7 +259,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         )}
 
-        {/* Clickable v0.1.0 • What's New Footer Pill */}
+        {/* Clickable v1.1.1 • What's New Footer Pill */}
         <button
           type="button"
           onClick={() => onOpenWhatsNew?.()}

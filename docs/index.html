@@ -7,7 +7,7 @@
       name="description"
       content="FerroDesk — Local-first Rust, Tauri v2 & React 19 Business Automation Suite with modular Edge AI (AMD Lemonade, NVIDIA CUDA, Intel OpenVINO), Hybrid XLSX Studio, and Malaysia LHDN TCC readiness."
     />
-    <title>FerroDesk — Business Automation Suite (v0.1.0 AMD Edition)</title>
+    <title>FerroDesk — Business Automation Suite (v1.1.1 Dual-Framework AMD + NVIDIA)</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
@@ -55,19 +55,19 @@
             GitHub
           </a>
           <a
-            href="https://github.com/ADMiNZ17/FerroDesk/releases/tag/v0.1.0"
+            href="https://github.com/ADMiNZ17/FerroDesk/releases/tag/v1.1.1"
             target="_blank"
             rel="noopener noreferrer"
             class="btn btn-primary btn-sm"
           >
-            Download v0.1.0
+            Download v1.1.1
           </a>
         </div>
       </div>
     </header>
 
     <main id="top">
-      <!-- ================= SECTION A: HERO & AMD RELEASE DOWNLOAD ================= -->
+      <!-- ================= SECTION A: HERO & DUAL-FRAMEWORK RELEASE DOWNLOAD ================= -->
       <section id="download" class="hero-section">
         <div class="container">
           <div class="hero-grid">
@@ -75,7 +75,7 @@
               <div class="eyebrow-row">
                 <span class="pill pill-live">
                   <span class="dot dot-emerald"></span>
-                  v0.1.0 Live • AMD Hardware Edition
+                  v1.1.1 Live • Dual-Framework (AMD + NVIDIA)
                 </span>
                 <span class="pill pill-subtle">Rust + Tauri v2 + React 19</span>
                 <span class="pill pill-subtle">100% Local SQLite WAL</span>
@@ -97,13 +97,13 @@
 
               <div class="hero-cta-row">
                 <a
-                  href="https://github.com/ADMiNZ17/FerroDesk/releases/tag/v0.1.0"
+                  href="https://github.com/ADMiNZ17/FerroDesk/releases/tag/v1.1.1"
                   target="_blank"
                   rel="noopener noreferrer"
                   class="btn btn-primary btn-lg"
                 >
                   <span aria-hidden="true">⬇</span>
-                  Download FerroDesk v0.1.0 (AMD Edition)
+                  Download FerroDesk v1.1.1 (AMD + NVIDIA)
                 </a>
                 <a href="#source-explorer" class="btn btn-secondary btn-lg">
                   Explore &amp; Edit Source
@@ -121,14 +121,14 @@
               <!-- Quick Copy Build Command -->
               <div class="command-strip">
                 <div class="command-strip-meta">
-                  <span class="mono-tag">AMD-Only Release Build</span>
+                  <span class="mono-tag">Dual-Framework Release Build (AMD + NVIDIA)</span>
                   <span class="muted-note">
-                    Excludes CUDA &amp; OpenVINO via Cargo feature isolation
+                    Includes AMD Lemonade &amp; NVIDIA CUDA via Cargo feature isolation (excludes OpenVINO)
                   </span>
                 </div>
                 <div class="command-box">
                   <code id="hero-cmd"
-                    >npx tauri build --bundles nsis -- --no-default-features --features ai-lemonade</code
+                    >npx tauri build --bundles nsis --features ai-lemonade,ai-cuda -- --no-default-features</code
                   >
                   <button
                     type="button"
@@ -148,14 +148,14 @@
                   <p class="card-kicker">Modular AI Runtime Matrix</p>
                   <h2 class="card-title">Hardware Compatibility</h2>
                 </div>
-                <span class="mono-badge">v0.1.0</span>
+                <span class="mono-badge">v1.1.1</span>
               </div>
 
               <div class="hw-list">
                 <div class="hw-item hw-item-live">
                   <div class="hw-item-top">
                     <strong>AMD Ryzen iGPU / Lemonade</strong>
-                    <span class="status-badge status-live">Live v0.1.0</span>
+                    <span class="status-badge status-live">Live v1.1.1</span>
                   </div>
                   <p>
                     Vulkan / ROCm local LLM inference via Lemonade Server
@@ -166,7 +166,7 @@
                 <div class="hw-item hw-item-live">
                   <div class="hw-item-top">
                     <strong>AMD Ryzen AI XDNA NPU</strong>
-                    <span class="status-badge status-live">Live v0.1.0</span>
+                    <span class="status-badge status-live">Live v1.1.1</span>
                   </div>
                   <p>
                     INT8 ONNX Runtime / VitisAI EP semantic classification &amp;
@@ -174,14 +174,15 @@
                   </p>
                 </div>
 
-                <div class="hw-item hw-item-upcoming">
+                <div class="hw-item hw-item-live">
                   <div class="hw-item-top">
-                    <strong>NVIDIA CUDA</strong>
-                    <span class="status-badge status-upcoming">Upcoming</span>
+                    <strong>NVIDIA GeForce RTX / CUDA</strong>
+                    <span class="status-badge status-live">Live v1.1.1</span>
                   </div>
                   <p>
-                    Feature-flagged adapter (<code>--features ai-cuda</code>) for
-                    dedicated RTX / GTX VRAM acceleration.
+                    Dedicated RTX / GTX VRAM acceleration via auto-downloaded
+                    <code>llama-server</code> GGUF &amp; Python
+                    <code>cuda_worker</code> (<code>--features ai-cuda</code>).
                   </p>
                 </div>
 
@@ -310,27 +311,28 @@
           <!-- Dynamic Live Release Feed Container -->
           <div id="release-cards" class="release-stack"></div>
 
-          <!-- Hardware Edition & v1.0.0 Roadmap Track Cards -->
-          <div class="roadmap-grid" aria-label="Upcoming Edition Roadmap">
+          <!-- Hardware Edition & Roadmap Track Cards -->
+          <div class="roadmap-grid" aria-label="Hardware Editions & Upcoming Roadmap">
             <article class="glass-card roadmap-card">
               <div class="card-header-row">
-                <span class="status-badge status-upcoming">Upcoming Track</span>
-                <span class="mono-badge">CUDA Edition</span>
+                <span class="status-badge status-live">Live v1.1.1</span>
+                <span class="mono-badge">AMD + NVIDIA</span>
               </div>
-              <h3>NVIDIA CUDA Hardware Build</h3>
+              <h3>Dual-Framework Edition (Lemonade + CUDA)</h3>
               <p>
-                Dedicated Windows installer built with
-                <code>--no-default-features --features ai-cuda</code> for
-                NVIDIA RTX / GTX workstations, exposing live VRAM budgets and
-                Ollama / CUDA runtime probing.
+                Unified Windows installer built with
+                <code>--features ai-lemonade,ai-cuda</code> — auto-routing to
+                AMD Lemonade / XDNA 1 NPU or NVIDIA CUDA (<code>llama-server</code>
+                auto-downloader, streaming GGUF models &amp; Python
+                <code>cuda_worker</code>) with Full Non-IT Clean Mode.
               </p>
               <a
-                href="https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/src-tauri/src/ai_backends/cuda.rs"
+                href="https://github.com/ADMiNZ17/FerroDesk/blob/main/Automation/src-tauri/src/cuda_runtime.rs"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="card-link"
               >
-                Inspect cuda.rs adapter &rarr;
+                Inspect cuda_runtime.rs &rarr;
               </a>
             </article>
 
@@ -341,7 +343,7 @@
               </div>
               <h3>Intel OpenVINO Hardware Build</h3>
               <p>
-                Dedicated Windows installer built with
+                Dedicated Windows runtime adapter built with
                 <code>--no-default-features --features ai-openvino</code>
                 targeting Intel Core Ultra NPUs, Arc GPUs, and
                 <code>AUTO:NPU,GPU,CPU</code> model dispatch.
@@ -358,12 +360,12 @@
 
             <article class="glass-card roadmap-card roadmap-card-accent">
               <div class="card-header-row">
-                <span class="status-badge status-roadmap">Major Milestone</span>
-                <span class="mono-badge">v1.0.0</span>
+                <span class="status-badge status-roadmap">Next Major Milestone</span>
+                <span class="mono-badge">3-Vendor Merge</span>
               </div>
-              <h3>Unified Online Merged Distribution</h3>
+              <h3>Unified Online 3-Vendor Distribution</h3>
               <p>
-                Merges AMD Lemonade, NVIDIA CUDA, and Intel OpenVINO into a
+                Adds Intel OpenVINO alongside AMD Lemonade and NVIDIA CUDA in a
                 single smart installer using an online modular resource
                 manifest, plus direct Malaysia LHDN MyInvois e-Invoice API
                 integration.
@@ -374,7 +376,7 @@
                 rel="noopener noreferrer"
                 class="card-link"
               >
-                View v1.0.0 manifest schema &rarr;
+                View online manifest schema &rarr;
               </a>
             </article>
           </div>
@@ -610,14 +612,29 @@
               <div class="deep-dive-block">
                 <h3>Cargo Feature-Flag Build Commands</h3>
                 <p class="muted-note">
-                  Build isolated vendor binaries today before v1.0.0 merges
-                  online modular resource downloads.
+                  Build the live v1.1.1 Dual-Framework (AMD + NVIDIA) installer
+                  or isolate individual vendor backends via Cargo feature flags.
                 </p>
 
                 <div class="cmd-grid">
                   <div class="cmd-item">
                     <div class="cmd-label">
-                      <strong>AMD Hardware Edition (v0.1.0 Release)</strong>
+                      <strong>Dual-Framework Edition (v1.1.1 Release)</strong>
+                      <span class="mono-tag">--features ai-lemonade,ai-cuda</span>
+                    </div>
+                    <div class="command-box">
+                      <code id="cmd-dual"
+                        >npx tauri build --bundles nsis --features ai-lemonade,ai-cuda -- --no-default-features</code
+                      >
+                      <button type="button" class="copy-btn" data-copy-target="cmd-dual">
+                        Copy
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="cmd-item">
+                    <div class="cmd-label">
+                      <strong>AMD-Only Build (v0.1.0 Baseline)</strong>
                       <span class="mono-tag">--features ai-lemonade</span>
                     </div>
                     <div class="command-box">
@@ -632,7 +649,7 @@
 
                   <div class="cmd-item">
                     <div class="cmd-label">
-                      <strong>NVIDIA CUDA Build</strong>
+                      <strong>NVIDIA CUDA-Only Build</strong>
                       <span class="mono-tag">--features ai-cuda</span>
                     </div>
                     <div class="command-box">
@@ -647,7 +664,7 @@
 
                   <div class="cmd-item">
                     <div class="cmd-label">
-                      <strong>Intel OpenVINO Build</strong>
+                      <strong>Intel OpenVINO Build (Upcoming)</strong>
                       <span class="mono-tag">--features ai-openvino</span>
                     </div>
                     <div class="command-box">
@@ -912,10 +929,10 @@
             >Repository</a
           >
           <a
-            href="https://github.com/ADMiNZ17/FerroDesk/releases/tag/v0.1.0"
+            href="https://github.com/ADMiNZ17/FerroDesk/releases/tag/v1.1.1"
             target="_blank"
             rel="noopener noreferrer"
-            >v0.1.0 AMD Release</a
+            >v1.1.1 Dual-Framework Release</a
           >
           <a
             href="https://github.com/ADMiNZ17/FerroDesk/blob/main/LICENSE"
