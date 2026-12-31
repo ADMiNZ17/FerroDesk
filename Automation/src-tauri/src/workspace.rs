@@ -262,6 +262,9 @@ pub fn ensure_workspace_dirs(root: &Path) -> Result<(), String> {
         "Database/chat_logs",
         "Database/receipts",
         "Database/branding",
+        "Database/claims_archive",
+        "Database/inventory_images",
+        "Claims",
         "Templete",
         "Quatation",
         "Invoice",
@@ -1107,7 +1110,7 @@ mod tests {
             assert!(!fresh_status.existing_data_detected);
             assert!(!fresh_status.setup_completed);
             assert!(!fresh_status.has_company_logo);
-            assert_eq!(fresh_status.app_version, "1.1.1");
+            assert_eq!(fresh_status.app_version, "1.3.0");
 
             crate::db::seed_demo_sample_data(&conn).unwrap();
         }

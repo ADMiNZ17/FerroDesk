@@ -6,6 +6,8 @@
   const REPO_BRANCH = "main";
   const REPO_BASE = `https://github.com/${REPO_OWNER}/${REPO_NAME}`;
   const RAW_README_URL = `https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${REPO_BRANCH}/README.md`;
+  const RELEASE_V130_URL = `${REPO_BASE}/releases/tag/v1.3.0`;
+  const RELEASE_V120_URL = `${REPO_BASE}/releases/tag/v1.2.0`;
   const RELEASE_V111_URL = `${REPO_BASE}/releases/tag/v1.1.1`;
   const RELEASE_V010_URL = `${REPO_BASE}/releases/tag/v0.1.0`;
   const THEME_STORAGE_KEY = "ferrodesk_docs_theme";
@@ -14,6 +16,53 @@
      Embedded Offline Fallbacks
      ------------------------------------------------------------------------ */
   const FALLBACK_RELEASES = [
+    {
+      version: "1.3.0",
+      date: "2027-01-01",
+      edition: "GridCraft 90% Excel Parity, Place-in-Cell Logos & Hybrid A4 Overflow Claims",
+      download_url: RELEASE_V130_URL,
+      title:
+        "FerroDesk v1.3.0 — GridCraft 90% Excel Parity, Native Excel 365 Place-in-Cell Logos & Hybrid A4 Overflow Claims",
+      stage:
+        "Dual-Framework Release — AMD Lemonade + NVIDIA CUDA (Ferrodesk_installation.exe & Ferrodesk-temporary.exe)",
+      frameworks: [
+        "Dual-Framework Windows binaries (--no-default-features --features ai-lemonade,ai-cuda): Ferrodesk_installation.exe (NSIS perMachine installer + Claims/ dir + embedded 2-mode Uninstall.exe) and Ferrodesk-temporary.exe (portable/direct-run)",
+        "6-sheet Hybrid A4 Templete/Claim_Form_Template.xlsx (Portrait Claim Summary & Company Setup, Landscape Travel & Mileage + Cont., Allowances & Lodging, Misc & Purchases), FlateDecode claim_form.pdf auto-tally & two-way live Filing sync",
+        "Native Excel 365 \"Place in Cell\" RichData OOXML auto-placement (HasRichDataType=True, Shapes=0) paired with Smart Dual-Logo aspect-ratio engine",
+        "GridCraft-compatible pure-Rust formula engine (55+ formulas, cross-sheet recalc, Fill-Down) crediting ArtCraft storytold/gridcraft (MIT OR Apache-2.0)",
+      ],
+      ui_ux: [
+        "GridCraft Studio (90%+ Excel parity): Light Excel-paper default + Dark/Light toggle, 9-tab Ribbon, 50-200% zoom, Freeze Panes, right-click menu, Find & Replace, Format Painter & Data Validation",
+        "Full image rendering & Excel-style toggle: Place in Cell RichData ([img] chip) + Place over Cells DrawingML (drag/resize), Ctrl+V paste, Insert -> Picture & floating toggle button",
+        "Smart Dual-Logo upload slots in Company Setup & Onboarding with clean removal restoring COMPANY LOGO boxes",
+      ],
+      fixes_qos: [
+        "0 Formula Audit errors on RichData Place-in-Cell image cells & 6 clean blank zero-PII master templates",
+        "NSIS installer creates Claims/ directory; gitignored /temp/, Claims/, inventory_images/, claims_archive/ & Uninstall.exe",
+        "0% idle GPU overhead preserved across all views",
+      ],
+    },
+    {
+      version: "1.2.0",
+      date: "2026-12-30",
+      edition: "Expense Claims PDF Auto-Tally, Initial GridCraft & Warehouse Suite",
+      download_url: RELEASE_V120_URL,
+      title:
+        "FerroDesk v1.2.0 — Expense Claims PDF Auto-Tally, Initial Built-In GridCraft & Full Warehouse Suite",
+      stage:
+        "Internal Milestone — Claims, GridCraft & Warehouse Foundation (Dual AI AMD + NVIDIA)",
+      frameworks: [
+        "Initial GridCraft-compatible pure-Rust formula engine (crediting ArtCraft storytold/gridcraft, MIT OR Apache-2.0)",
+        "Pure-Rust FlateDecode PDF claim_form.pdf parser & deterministic integer-sen tally verifier",
+        "Full Warehouse & Stock Inventory tables with manual photo upload, Batch, Perishable Mfg/Exp FEFO & Serialized S/N tracking",
+      ],
+      ui_ux: [
+        "Expense Claims Auto-Tally Inspector & Warehouse Card/Table toggle with Pick from Warehouse in FilingBuilderModal",
+      ],
+      fixes_qos: [
+        "Fixed legacy claim workbook formula/range defects & added /temp/, Claims/, inventory_images/, claims_archive/ to .gitignore",
+      ],
+    },
     {
       version: "1.1.1",
       date: "2026-12-26",
@@ -71,28 +120,23 @@
     },
   ];
 
-  const FALLBACK_README_MD = `# FerroDesk — Business Automation Suite (v1.1.1 Dual-Framework AMD + NVIDIA)
+  const FALLBACK_README_MD = `# FerroDesk — Business Automation Suite (v1.3.0 Dual-Framework AMD + NVIDIA)
 
-> Offline-first Windows desktop business automation built with **Rust**, **Tauri v2**, **React 19**, **SQLite WAL**, pure-Rust **OOXML**, and modular **Edge AI** (AMD Lemonade + NVIDIA CUDA live in v1.1.1).
+> Offline-first Windows desktop business automation built with **Rust**, **Tauri v2**, **React 19**, **SQLite WAL**, pure-Rust **OOXML**, **GridCraft** (MIT/Apache-2.0), and modular **Edge AI** (AMD Lemonade + NVIDIA CUDA live in v1.3.0).
 
 ## Quick Links
-- **Download v1.1.1 (Dual-Framework AMD + NVIDIA):** [GitHub Release v1.1.1](${RELEASE_V111_URL})
-- **Baseline Release v0.1.0 (AMD Edition):** [GitHub Release v0.1.0](${RELEASE_V010_URL})
+- **Download Installer (\`Ferrodesk_installation.exe\`):** [v1.3.0 Installer](${REPO_BASE}/releases/download/v1.3.0/Ferrodesk_installation.exe)
+- **Download Portable (\`Ferrodesk-temporary.exe\`):** [v1.3.0 Portable](${REPO_BASE}/releases/download/v1.3.0/Ferrodesk-temporary.exe)
+- **Verify Checksums (\`SHA256SUMS.txt\`):** [v1.3.0 Checksums](${REPO_BASE}/releases/download/v1.3.0/SHA256SUMS.txt)
+- **Release Notes:** [GitHub Release v1.3.0](${RELEASE_V130_URL}) • [v1.2.0](${RELEASE_V120_URL}) • [v1.1.1](${RELEASE_V111_URL}) • [v0.1.0](${RELEASE_V010_URL})
 - **Source Repository:** [github.com/${REPO_OWNER}/${REPO_NAME}](${REPO_BASE})
 - **Edit This README:** [Modify README.md on GitHub](${REPO_BASE}/edit/${REPO_BRANCH}/README.md)
 
 ## Key Capabilities
-1. **Business Filings & Hybrid XLSX Studio:** Quotations, Invoices, Local Orders, Service Orders with in-app multi-sheet editing AND direct Excel/LibreOffice launch + Reload & Sync.
-2. **Deterministic Malaysia LHDN Cashflow & TCC:** Integer \`sen\` accounting in SQLite WAL, Section 33 allowable expenses, Schedule 3 Fixed Assets, and 1-click yearly Tax Pack ZIP export.
-3. **Dual-Framework Hardware-Aware Edge AI:** \`v1.1.1\` ships unified **AMD Ryzen iGPU / Lemonade + XDNA 1 NPU** and **NVIDIA GeForce RTX / CUDA** (\`llama-server\` auto-downloader, streaming GGUF models, Python \`cuda_worker\`, and Full Non-IT Clean Mode), with **Intel OpenVINO** upcoming.
-
-## Build From Source (Dual-Framework AMD + NVIDIA Edition)
-\`\`\`powershell
-git clone https://github.com/ADMiNZ17/FerroDesk.git
-cd FerroDesk/Automation
-npm install
-npx tauri build --bundles nsis --features ai-lemonade,ai-cuda -- --no-default-features
-\`\`\`
+1. **GridCraft Studio (90%+ Excel Parity):** 9-tab Ribbon, 55+ formulas, native Excel 365 **Place in Cell** / **Place over Cells** image rendering, \`Ctrl+V\` paste, and floating toggle button.
+2. **Smart Dual-Logo & Hybrid A4 Overflow Claims:** Landscape/Square auto-ratio matching with native RichData placement + 6-sheet \`Claim_Form_Template.xlsx\`, \`FlateDecode\` \`claim_form.pdf\` auto-tally, and live sync of \`SUBMITTED\` claims into Document Filing Records.
+3. **Full Warehouse Suite (\`v1.2.0\`):** Inventory tracking (\`Batch\`, \`Perishable\` FEFO, \`Serialized S/N\`, photos).
+4. **Dual-Framework Hardware-Aware Edge AI:** Unified **AMD Ryzen iGPU / Lemonade + XDNA 1 NPU** and **NVIDIA GeForce RTX / CUDA** with Full Non-IT Clean Mode.
 
 *(Offline preview rendered. Click "Reload Live README" when online to pull the full README.md from GitHub.)*`;
 

@@ -49,10 +49,11 @@ Keep entries ordered **newest first**:
 
 | Version | Focus | Notes |
 | :--- | :--- | :--- |
-| **`v0.1.0`** *(current)* | Baseline Multi-Framework Preview | Standalone Cargo feature flags (`ai-lemonade`, `ai-cuda`, `ai-openvino`), Onboarding Wizard, Hybrid XLSX Studio, Ethical NSIS installer/uninstaller. |
-| **`v0.1.1`** *(template)* | Minor Bug Fixes & QoS | OOXML edge cases, accessibility tweaks, GPU/CPU idle polish. |
-| **`v0.2.0`** *(template)* | Major UI / UX | Upgraded dashboards, multi-company profiles, reporting polish. |
-| **`v1.0.0`** *(planned)* | Unified Frameworks Release | Online Resource Manifest merging verified OpenVINO + CUDA + Lemonade bundles with delta downloads. |
+| **`v1.3.0`** *(current)* | GridCraft 90% Excel Parity & Overflow Claims | Dual AI (AMD + NVIDIA) binaries (`Ferrodesk_installation.exe` & `Ferrodesk-temporary.exe`) + GridCraft Studio (90%+ Excel parity, native RichData `Place in Cell` / `Place over Cells` toggle) + Smart Dual-Logo engine + 6-sheet Hybrid A4 Overflow Claim Form & Filing sync. |
+| `v1.2.0` *(milestone)* | Claims, GridCraft & Warehouse Foundation | Expense Claims `claim_form.pdf` Auto-Tally, initial GridCraft Studio (MIT/Apache-2.0 attribution), and Full Warehouse Inventory (`Batch`, `Perishable` Mfg/Exp, `Serialized S/N`, photos). |
+| `v1.1.1` *(released)* | Dual-Framework Edition (AMD + NVIDIA) | Unified AMD Lemonade + NVIDIA CUDA (`ai-lemonade,ai-cuda`), streaming GGUF downloader, Python `cuda_worker`, Full Non-IT Clean Mode. |
+| `v0.1.0` *(released)* | Baseline Multi-Framework Preview | Standalone Cargo feature flags (`ai-lemonade`, `ai-cuda`, `ai-openvino`), Onboarding Wizard, Hybrid XLSX Studio, Ethical NSIS installer/uninstaller. |
+| `v2.0.0` *(planned)* | 3-Vendor Online Merge | Adds Intel OpenVINO (`ai-openvino`) + unified Online Resource Manifest with delta downloads. |
 
 ## Checklist for Cutting a New Release
 

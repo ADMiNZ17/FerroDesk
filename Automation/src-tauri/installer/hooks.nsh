@@ -1,5 +1,5 @@
 ; ============================================================================
-; FerroDesk v0.1.0 — Ethical Windows NSIS Installer Hooks
+; FerroDesk v1.3.0 — Ethical Windows NSIS Installer Hooks
 ; Publisher: ADMNZ (Windows installer metadata only)
 ; Included by Tauri v2 NSIS bundler via `bundle.windows.nsis.installerHooks`.
 ;
@@ -178,10 +178,13 @@ Function FerroFinalizeWorkspace
   CreateDirectory "$FerroWorkspaceDir\Database\chat_logs"
   CreateDirectory "$FerroWorkspaceDir\Database\receipts"
   CreateDirectory "$FerroWorkspaceDir\Database\branding"
+  CreateDirectory "$FerroWorkspaceDir\Database\inventory_images"
+  CreateDirectory "$FerroWorkspaceDir\Database\claims_archive"
   CreateDirectory "$FerroWorkspaceDir\Quatation"
   CreateDirectory "$FerroWorkspaceDir\Invoice"
   CreateDirectory "$FerroWorkspaceDir\Local Order"
   CreateDirectory "$FerroWorkspaceDir\Service Order"
+  CreateDirectory "$FerroWorkspaceDir\Claims"
 
   ; 2. Copy bundled blank .xlsx templates ONLY if missing (never overwrite user templates!)
   Call FerroCopyMissingTemplates

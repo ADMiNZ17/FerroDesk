@@ -1,4 +1,4 @@
-# Changelog
+﻿# Changelog
 
 All notable changes to **FerroDesk** (`ferro-desk`) are documented in this file.
 
@@ -18,6 +18,51 @@ Machine-readable release metadata is maintained in [docs/releases/versions.json]
 
 ---
 
+## [1.3.0] - 2027-01-01
+
+**Edition:** **GridCraft 90% Excel Parity, Native Excel 365 Place-in-Cell Logos & Hybrid A4 Overflow Claims** (`--no-default-features --features ai-lemonade,ai-cuda`)  
+**Download:** [FerroDesk v1.3.0 Release](https://github.com/ADMiNZ17/FerroDesk/releases/tag/v1.3.0) — **`Ferrodesk_installation.exe`** • **`Ferrodesk-temporary.exe`** • **`SHA256SUMS.txt`**
+
+### Frameworks / Integrations
+- Ships **Dual-Framework Windows binaries** (`--no-default-features --features ai-lemonade,ai-cuda`): **`Ferrodesk_installation.exe`** (ethical `perMachine` NSIS installer with Admin UAC, template folder picker, narrow ACLs, `Claims/` creation & embedded 2-mode `Uninstall.exe`) and **`Ferrodesk-temporary.exe`** (standalone portable / direct-run binary).
+- **6-Sheet Hybrid A4 Claim Form & Live Filing Sync** (`src-tauri/src/claims.rs`): Clean blank `Templete/Claim_Form_Template.xlsx` (Portrait A4 `Claim Summary` & `Company Setup`, Landscape A4 `Travel & Mileage`, auto-hiding / auto-duplicating `Travel & Mileage (Cont.)`, `Allowances & Lodging`, and `Misc & Purchases`), merged empty `COMPANY LOGO` boxes, configurable Mileage Rate (default **RM 0.60/km**), pure-Rust `FlateDecode` `claim_form.pdf` auto-tally, and **two-way live sync** of `SUBMITTED` claims into **Document Filing Records** with generated `.xlsx` + A4 PDF export.
+- **Smart Dual-Logo Aspect-Ratio Engine & Native Excel 365 "Place in Cell" Auto-Placement** (`excel.rs`, `company.rs`): Landscape (`>1.15:1`) + Square/Portrait (`≤1.15:1`) upload slots with automatic aspect-ratio detection, SVG/WebP→PNG rasterization, per-sheet log-ratio matcher, and native Excel 365 RichData `"Place in Cell"` embedding (`xl/metadata.xml`, `xl/richData/*`, `HasRichDataType=True`, `Shapes=0`), keeping `embed_over_cells_drawing` for GridCraft `"over_cells"` toggling.
+- Upgraded **GridCraft-compatible pure-Rust formula engine** (`src-tauri/src/gridcraft_engine.rs`) to **55+ Excel formulas**, live cross-sheet recalculation, cycle detection, and relative-reference Fill-Down shifting — crediting open-source **[GridCraft by ArtCraft](https://getartcraft.com/apps/gridcraft)** ([Wiki](https://craft.wiki/apps/gridcraft/overview/), `storytold/gridcraft`, dual-licensed **MIT OR Apache-2.0**).
+
+### Major UI / UX
+- **GridCraft Spreadsheet Studio (`src/views/GridCraftView.tsx`) — 90%+ Excel Parity**: Light Excel-paper default + 1-click Dark/Light toggle, full 9-tab Ribbon (0 dead buttons), native 50–200% zoom scaling with glued sticky headers & Freeze Panes, Excel right-click context menu, Formula Bar `Tab`/`Enter` commit-and-move, Find & Replace, Format Painter, Data Validation, and always-visible **`Powered by GridCraft`** pill with hover attribution card & clickable links.
+- **GridCraft Image Rendering, Paste & Toggle**: Renders both **`Place in Cell`** RichData (with Formula Bar `[img]` chip) and **`Place over Cells`** DrawingML images (drag-to-move + resize handles), **`Ctrl+V`** clipboard image paste, **`Insert → Picture`**, and the floating **`Place in Cell` ↔ `Place over Cells`** button.
+- **Smart Dual-Logo Upload Slots** in Company Setup & Onboarding with clean removal restoring `"COMPANY LOGO"` boxes.
+
+### Minor Fixes & QoS
+- **0 Formula Audit errors** on RichData `"Place in Cell"` image cells (`vm` attribute + `#VALUE!` properly recognized as embedded pictures).
+- All 6 master templates in `Templete/` sanitized as clean blank zero-PII workbooks (`xl/media/`, `xl/drawings/`, `xl/richData/` empty).
+- NSIS installer (`hooks.nsh`) now creates `Claims/` alongside `Quatation/`, `Invoice/`, `Local Order/`, and `Service Order/`.
+- `.gitignore` excludes `/temp/`, `temp/`, `Automation/temp/`, `Claims/`, `Database/inventory_images/`, `Database/claims_archive/`, and compiled `Uninstall.exe`.
+- 0% idle GPU compositing preserved across all views.
+
+---
+
+## [1.2.0] - 2026-12-30
+
+**Edition:** **Expense Claims PDF Auto-Tally, Initial Built-In GridCraft & Full Warehouse Suite** (internal milestone — shipped publicly in `v1.3.0`)
+
+### Frameworks / Integrations
+- Initial **GridCraft-compatible pure-Rust formula engine** (`src-tauri/src/gridcraft_engine.rs`) crediting open-source **[GridCraft by ArtCraft](https://getartcraft.com/apps/gridcraft)** ([Wiki](https://craft.wiki/apps/gridcraft/overview/), `storytold/gridcraft`, dual-licensed **MIT OR Apache-2.0**).
+- Added pure-Rust **`claim_form.pdf` parser & deterministic integer-`sen` tally engine** (`src-tauri/src/claims.rs`) with `Claims/` folder auto-scanning, 7-year archiving under `Database/claims_archive/`, and automatic `cashflow_entries` posting for Malaysia LHDN Form B / TCC on approval.
+- Added **Warehouse & Stock Inventory backend** (`src-tauri/src/inventory.rs`) with SQLite tables `inventory_items`, `inventory_serials`, `inventory_movements`, `app_sequences`, `expense_claims`, and `expense_claim_items`, offline picture uploads (`Database/inventory_images/`), conditional `Batch`, `Perishable` (`manufacture_date` + `expired_date` FEFO 30-day alerts), and `Serialized (S/N)` tracking + Filing & Claim restock hooks.
+- Added safe `https://` allowlisted `open_external_url` Tauri IPC command for clickable GridCraft attribution links.
+
+### Major UI / UX
+- **Expense Claims View** (`src/views/ExpenseClaimsView.tsx`): `Claims/` folder watcher, drag-and-drop `claim_form.pdf` dropzone, 4-KPI strip, and live right-hand PDF Auto-Tally Inspector (`VERIFIED MATCH` / `MISMATCH FLAGGED`).
+- **Warehouse & Stock Inventory View** (`src/views/WarehouseView.tsx`): Visual Card / Dense Table toggle, manual photo upload modal, conditional `Batch`/`Perishable`/`Serialized S/N` toggles, S/N registry, Stock In/Out history, and **Pick from Warehouse** inside `FilingBuilderModal.tsx`.
+
+### Minor Fixes & QoS
+- Fixed legacy claim workbook formula/range defects (no skipped first row, automatic mileage/toll columns, advance subtracted properly).
+- Added `/temp/`, `Claims/`, `Database/inventory_images/`, and `Database/claims_archive/` to `.gitignore`.
+- Updated `db::tests` (19 SQLite tables) and isolated unit tests for `claims`, `gridcraft_engine`, and `inventory`.
+
+---
 ## [1.1.1] - 2026-12-26
 
 **Edition:** **Dual-Framework Edition (AMD + NVIDIA — `--no-default-features --features ai-lemonade,ai-cuda`)**  

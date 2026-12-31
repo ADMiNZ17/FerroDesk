@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
+  Boxes,
   CheckCircle2,
   CheckSquare,
   FileSpreadsheet,
@@ -16,6 +17,7 @@ import {
   createFiling,
   formatRM,
   getNextDocNo,
+  listInventoryItems,
 } from "../lib/tauri";
 import type {
   ContactRecord,
@@ -23,6 +25,7 @@ import type {
   DocType,
   DocumentDetail,
   DocumentSummary,
+  InventoryItemRecord,
 } from "../types/app";
 
 interface FilingBuilderModalProps {
@@ -41,6 +44,8 @@ interface EditableItem {
   qty: string;
   description: string;
   unit_price_rm: string;
+  inventory_item_id?: number | null;
+  serial_no?: string | null;
 }
 
 const DOC_TYPE_OPTIONS: { id: DocType; label: string; offsetDays: number; partyLabel: string; statuses: string[] }[] = [
@@ -102,6 +107,36 @@ export const FilingBuilderModal: React.FC<FilingBuilderModalProps> = ({
   const [partyOrg, setPartyOrg] = useState("");
   const [partyPhone, setPartyPhone] = useState("");
   const [quickAddMode, setQuickAddMode] = useState(false);
+  const [warehouseItems, setWarehouseItems] = useState<InventoryItemRecord[]>([]);
+  const [warehousePickerOpen, setWarehousePickerOpen] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      void listInventoryItems().then(setWarehouseItems).catch(() => {});
+    }
+  }, [open]);
+
+  const addFromWarehouse = (it: InventoryItemRecord) => {
+    if (items.length >= 12) return;
+    const priceSen = docType === "LO" ? it.cost_price_sen : it.sell_price_sen;
+    const nextKey = rowKeySeq++;
+    const label = it.is_batch_tracked && it.batch_number
+      ? `${it.name} [${it.sku} • Batch ${it.batch_number}]`
+      : `${it.name} [${it.sku}]`;
+    setItems((prev) => [
+      ...prev.filter((row, idx) => !(prev.length === 1 && idx === 0 && !row.description.trim())),
+      {
+        key: nextKey,
+        is_checked: false,
+        qty: "1",
+        description: label,
+        unit_price_rm: (priceSen / 100).toFixed(2),
+        inventory_item_id: it.id,
+        serial_no: null,
+      },
+    ]);
+    setWarehousePickerOpen(false);
+  };
 
   const [items, setItems] = useState<EditableItem[]>([
     { key: rowKeySeq++, is_checked: false, qty: "1", description: "", unit_price_rm: "" },
@@ -339,6 +374,8 @@ export const FilingBuilderModal: React.FC<FilingBuilderModalProps> = ({
           description: it.description.trim(),
           unit_price_sen: unitSen,
           amount_sen: amountSen,
+          inventory_item_id: it.inventory_item_id ?? null,
+          serial_no: it.serial_no ?? null,
         };
       });
     if (cleanItems.length === 0) {
@@ -648,15 +685,52 @@ export const FilingBuilderModal: React.FC<FilingBuilderModalProps> = ({
                     ? `Service Checklist with Separate Fees (${items.length}/12)`
                     : `Line Items (${items.length}/12)`}
               </span>
-              <button
-                type="button"
-                disabled={items.length >= 12}
-                onClick={() => addItemRow(true)}
-                className="inline-flex items-center gap-1 rounded-lg bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-500 hover:bg-sky-500/25 disabled:opacity-40"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add Row (Enter)
-              </button>
+              <div className="relative flex items-center gap-2">
+                {warehouseItems.length > 0 && (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      disabled={items.length >= 12}
+                      onClick={() => setWarehousePickerOpen((v) => !v)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-400 hover:bg-emerald-500/25 disabled:opacity-40"
+                    >
+                      <Boxes className="h-3.5 w-3.5" />
+                      Pick from Warehouse
+                    </button>
+                    {warehousePickerOpen && (
+                      <div className="absolute right-0 top-full z-40 mt-1 max-h-56 w-72 overflow-y-auto rounded-xl border border-[var(--border-active)] bg-[var(--bg-surface)] p-1.5 shadow-2xl">
+                        {warehouseItems.map((it) => (
+                          <button
+                            key={it.id}
+                            type="button"
+                            onClick={() => addFromWarehouse(it)}
+                            className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[11px] hover:bg-[var(--bg-surface-elevated)]"
+                          >
+                            <div className="min-w-0 pr-2">
+                              <div className="truncate font-semibold text-[var(--text-primary)]">{it.name}</div>
+                              <div className="font-mono text-[10px] text-[var(--text-muted)]">
+                                {it.sku} • {it.quantity} {it.unit}
+                              </div>
+                            </div>
+                            <span className="shrink-0 font-mono-num text-emerald-400">
+                              {formatRM(docType === "LO" ? it.cost_price_sen : it.sell_price_sen)}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  disabled={items.length >= 12}
+                  onClick={() => addItemRow(true)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-500 hover:bg-sky-500/25 disabled:opacity-40"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Row (Enter)
+                </button>
+              </div>
             </div>
 
             <div className="space-y-2">

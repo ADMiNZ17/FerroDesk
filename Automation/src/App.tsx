@@ -12,7 +12,9 @@ import {
 import { WhatsNewModal } from "./components/WhatsNewModal";
 import { OverviewView } from "./views/OverviewView";
 import { FilingsView } from "./views/FilingsView";
-import { XlsxStudioView } from "./views/XlsxStudioView";
+import { ExpenseClaimsView } from "./views/ExpenseClaimsView";
+import { WarehouseView } from "./views/WarehouseView";
+import { GridCraftView } from "./views/GridCraftView";
 import { CashflowTccView } from "./views/CashflowTccView";
 import { AssetsView } from "./views/AssetsView";
 import { CustomersView } from "./views/CustomersView";
@@ -25,6 +27,7 @@ import {
   fetchWorkspaceStatus,
   getBootstrapStatus,
   getCompanyLogoDataUrl,
+  getCompanyLogos,
   getCompanyProfile,
   getDocumentDetail,
   mapJobToActivityState,
@@ -50,6 +53,7 @@ import type {
   AppPreferences,
   BackgroundJobRecord,
   BootstrapStatus,
+  CompanyLogoResult,
   CompanyProfile,
   DashboardSnapshot,
   DocType,
@@ -166,6 +170,7 @@ export const App: React.FC = () => {
   const [bootProgress, setBootProgress] = useState(12);
   const [bootstrap, setBootstrap] = useState<BootstrapStatus | null>(null);
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
+  const [companyLogos, setCompanyLogos] = useState<CompanyLogoResult | null>(null);
   const [hardwareReport, setHardwareReport] =
     useState<SystemHardwareReport | null>(null);
   const [selectedAiFramework, setSelectedAiFramework] =
@@ -303,10 +308,18 @@ export const App: React.FC = () => {
         setBootProgress(45);
       }
       try {
-        const logo = await getCompanyLogoDataUrl();
-        if (!cancelled) setLogoDataUrl(logo);
+        const logos = await getCompanyLogos();
+        if (!cancelled) {
+          setCompanyLogos(logos);
+          setLogoDataUrl(logos.data_url ?? null);
+        }
       } catch {
-        // Empty logo by default is valid
+        try {
+          const logo = await getCompanyLogoDataUrl();
+          if (!cancelled) setLogoDataUrl(logo);
+        } catch {
+          // Empty logo by default is valid
+        }
       }
 
       // Stage 3: Probing hardware & AI runtimes
@@ -361,33 +374,50 @@ export const App: React.FC = () => {
   }, []);
 
   const handleUploadLogo = useCallback(
-    async (filename: string, base64Data: string) => {
-      const res = await uploadCompanyLogo(filename, base64Data);
+    async (
+      filename: string,
+      base64Data: string,
+      slot?: "landscape" | "portrait" | "auto"
+    ): Promise<CompanyLogoResult> => {
+      const res = await uploadCompanyLogo(filename, base64Data, slot);
+      setCompanyLogos(res);
       setLogoDataUrl(res.data_url ?? null);
       setBootstrap((prev) =>
         prev ? { ...prev, has_company_logo: res.has_logo } : prev
       );
+      if (res.templates_synced && res.templates_synced > 0) {
+        notify(
+          `Logo saved (${res.uploaded_variant === "portrait" ? "Square/Portrait" : "Landscape"}) & synced to ${res.templates_synced} template(s).`
+        );
+      }
+      return res;
+    },
+    [notify]
+  );
+
+  const handleRemoveLogo = useCallback(
+    async (slot?: "landscape" | "portrait" | "all"): Promise<CompanyLogoResult> => {
+      const res = await removeCompanyLogo(slot);
+      setCompanyLogos(res);
+      setLogoDataUrl(res.data_url ?? null);
+      setBootstrap((prev) =>
+        prev ? { ...prev, has_company_logo: res.has_logo } : prev
+      );
+      return res;
     },
     []
   );
-
-  const handleRemoveLogo = useCallback(async () => {
-    await removeCompanyLogo();
-    setLogoDataUrl(null);
-    setBootstrap((prev) =>
-      prev ? { ...prev, has_company_logo: false } : prev
-    );
-  }, []);
 
   const handleRestoreWorkspace = useCallback(
     async (sourcePath: string) => {
       const nextBootstrap = await restoreExistingWorkspace(sourcePath);
       setBootstrap(nextBootstrap);
-      const [logo] = await Promise.all([
-        getCompanyLogoDataUrl().catch(() => null),
+      const [logos] = await Promise.all([
+        getCompanyLogos().catch(() => null),
         loadData(),
       ]);
-      setLogoDataUrl(logo);
+      setCompanyLogos(logos);
+      setLogoDataUrl(logos?.data_url ?? null);
       if (nextBootstrap.setup_completed) {
         setSetupWizardOpen(false);
       }
@@ -436,12 +466,13 @@ export const App: React.FC = () => {
   const handleCompleteOnboarding = useCallback(
     async (payload: CompanySetupSubmitPayload) => {
       await saveCompanySetup(payload);
-      const [nextBootstrap, logo] = await Promise.all([
+      const [nextBootstrap, logos] = await Promise.all([
         getBootstrapStatus(),
-        getCompanyLogoDataUrl().catch(() => null),
+        getCompanyLogos().catch(() => null),
       ]);
       setBootstrap(nextBootstrap);
-      setLogoDataUrl(logo);
+      setCompanyLogos(logos);
+      setLogoDataUrl(logos?.data_url ?? null);
       await loadData();
       setSetupWizardOpen(false);
       notify("Company profile saved and Excel templates synced.");
@@ -482,6 +513,12 @@ export const App: React.FC = () => {
   );
 
   const openBuilder = useCallback((docType: DocType = "QT") => {
+    // Expense Claim Forms are managed in the dedicated Expense Claims tab (not the filing builder).
+    if ((docType as string) === "CLM") {
+      setBuilderOpen(false);
+      setActiveSection("claims");
+      return;
+    }
     setConvertDetail(null);
     setBuilderDocType(docType);
     setBuilderOpen(true);
@@ -573,6 +610,7 @@ export const App: React.FC = () => {
         bootstrapInfo={bootstrap}
         hardware={hardwareReport}
         logoDataUrl={logoDataUrl}
+        companyLogos={companyLogos}
         initialTheme={prefs.theme}
         reducedMotion={prefs.reducedMotion}
         onUploadLogo={handleUploadLogo}
@@ -702,9 +740,26 @@ export const App: React.FC = () => {
                   }}
                 />
               )}
+              {activeSection === "claims" && (
+                <ExpenseClaimsView
+                  onOpenInGridCraft={(relPath) => {
+                    setStudioFilePath(relPath);
+                    setActiveSection("xlsx_studio");
+                  }}
+                  onRefreshDashboard={() => void loadData()}
+                  onNotify={(msg, isErr) => notify(msg, isErr)}
+                />
+              )}
+              {activeSection === "warehouse" && (
+                <WarehouseView
+                  contacts={dashboard.contacts}
+                  onRefreshDashboard={() => void loadData()}
+                  onNotify={(msg, isErr) => notify(msg, isErr)}
+                />
+              )}
               {(activeSection === "xlsx_studio" ||
                 activeSection === "xlsx-studio") && (
-                <XlsxStudioView
+                <GridCraftView
                   initialFilePath={studioFilePath}
                   onNotify={(msg, isErr) => notify(msg, isErr)}
                   onDatabaseSynced={() => void loadData()}

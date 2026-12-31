@@ -1,6 +1,6 @@
 # FerroDesk
 
-[![Version](https://img.shields.io/badge/version-v1.1.1-0ea5e9?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v1.3.0-0ea5e9?style=flat-square)](CHANGELOG.md)
 [![Rust + Tauri v2](https://img.shields.io/badge/Rust_%2B_Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=white)](https://v2.tauri.app/)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
 [![Local-First SQLite WAL](https://img.shields.io/badge/SQLite-WAL_Mode-003B57?style=flat-square&logo=sqlite&logoColor=white)](https://www.sqlite.org/wal.html)
@@ -16,11 +16,12 @@
 | Resource | Link | Notes |
 | :--- | :--- | :--- |
 | **Interactive GitHub Pages Portal** | [adminz17.github.io/FerroDesk](https://adminz17.github.io/FerroDesk/) | Download hub, multi-version "What's New", source explorer & learning guide |
-| **Latest Release — Dual-Framework AMD + NVIDIA (`v1.1.1`)** | [Releases / v1.1.1](https://github.com/ADMiNZ17/FerroDesk/releases/tag/v1.1.1) | Dual-Framework `FerroDesk.exe` & `Setup.exe` built with `--no-default-features --features ai-lemonade,ai-cuda` |
-| **First Baseline — AMD Edition (`v0.1.0`)** | [Releases / v0.1.0](https://github.com/ADMiNZ17/FerroDesk/releases/tag/v0.1.0) | Initial AMD-only release built with `--no-default-features --features ai-lemonade` |
+| **Latest Release — `v1.3.0` (AMD + NVIDIA)** | [Releases / v1.3.0](https://github.com/ADMiNZ17/FerroDesk/releases/tag/v1.3.0) | **`Ferrodesk_installation.exe`** (NSIS installer) • **`Ferrodesk-temporary.exe`** (portable) • `SHA256SUMS.txt` |
+| **Previous Release — `v1.1.1` (AMD + NVIDIA)** | [Releases / v1.1.1](https://github.com/ADMiNZ17/FerroDesk/releases/tag/v1.1.1) | Dual-Framework baseline with Full Non-IT Clean Mode |
+| **First Baseline — `v0.1.0` (AMD Edition)** | [Releases / v0.1.0](https://github.com/ADMiNZ17/FerroDesk/releases/tag/v0.1.0) | Initial AMD-only release (`--features ai-lemonade`) |
 | **Source Repository** | [github.com/ADMiNZ17/FerroDesk](https://github.com/ADMiNZ17/FerroDesk) | `git clone https://github.com/ADMiNZ17/FerroDesk.git` |
 
-> **Release Track Notice:** **`v1.1.1` Dual-Framework Edition (AMD + NVIDIA)** is now **LIVE** — shipping ONE unified Windows `FerroDesk.exe` & `Setup.exe` (`--features ai-lemonade,ai-cuda`) that automatically runs **AMD Lemonade / Ryzen AI XDNA 1 NPU** on AMD systems and **NVIDIA CUDA** (`llama-server` auto-downloader, streaming Hugging Face GGUF models, Python `cuda_worker`, and clean-exit VRAM release) on NVIDIA RTX/GTX systems, paired with **Full Non-IT Clean Mode**. **Intel OpenVINO** (`ai-openvino`) and the full 3-vendor online resource manifest follow next.
+> **Release Track Notice:** **`v1.3.0` (Dual-Framework AMD + NVIDIA)** is **LIVE** — shipping both **`Ferrodesk_installation.exe`** (ethical NSIS installer with 2-mode `Uninstall.exe`) and **`Ferrodesk-temporary.exe`** (standalone portable binary), built with `--no-default-features --features ai-lemonade,ai-cuda`. Delivers **GridCraft Spreadsheet Studio (90%+ Excel parity)** with native Excel 365 **"Place in Cell"** / **"Place over Cells"** image toggle, **Smart Dual-Logo aspect-ratio auto-placement**, the **6-sheet Hybrid A4 Overflow Claim Form & live Filing sync**, and the full **Warehouse & Stock Inventory** suite (`v1.2.0` foundation). Intel OpenVINO (`ai-openvino`) merges in `v2.0.0`.
 
 ---
 
@@ -28,7 +29,9 @@
 
 | Version | Stage | Frameworks / Integrations (`MAJOR`) | Major UI / UX (`MINOR`) | Minor Fix & QoS (`PATCH`) |
 | :--- | :--- | :--- | :--- | :--- |
-| **`v1.1.1`** *(current)* | Dual-Framework Release | `1` — Unified **AMD Lemonade + NVIDIA CUDA** (`ai-lemonade,ai-cuda`) with `llama-server` auto-downloader, streaming GGUF models & Python `cuda_worker` | `1` — **Full Non-IT Clean Mode**, plain-English model badges, friendly Local AI Engine card, multi-GPU `?` tooltip & live synced model switcher | `1` — Fixed `\bNPU\b` regex false-positive, virtual GPU priority filtering, concise `RTX3080` tag & serialized IPC race fixes |
+| **`v1.3.0`** *(current)* | GridCraft 90% Excel Parity & Overflow Claims | `1` — Dual AI (AMD + NVIDIA) + **GridCraft Rust Engine (55+ formulas)** + **6-sheet Hybrid A4 Overflow Claim Form** + **Native Excel 365 RichData `"Place in Cell"`** | `3` — **GridCraft Studio (90%+ Excel parity, image paste & toggle)**, **Smart Dual-Logo engine**, **Live Claim → Filing sync** | `0` — 0 audit errors on RichData cells, 6 clean blank templates, `Claims/` installer dir, 0% idle GPU |
+| `v1.2.0` *(milestone)* | Claims, GridCraft & Warehouse Foundation | `1` — Dual AI (AMD + NVIDIA) + `claim_form.pdf` parser + initial GridCraft engine | `2` — Expense Claims Auto-Tally, initial GridCraft Studio, **Warehouse & Stock Inventory** (`Batch` / `Perishable` / `S/N` / photos) | `0` — Legacy claim formula fixes, `/temp/` gitignored |
+| `v1.1.1` *(released)* | Dual-Framework Release | `1` — Unified **AMD Lemonade + NVIDIA CUDA** (`ai-lemonade,ai-cuda`) with `llama-server` auto-downloader, streaming GGUF models & Python `cuda_worker` | `1` — **Full Non-IT Clean Mode**, plain-English model badges, friendly Local AI Engine card, multi-GPU `?` tooltip & live synced model switcher | `1` — Fixed `\bNPU\b` regex false-positive, virtual GPU priority filtering, concise `RTX3080` tag & serialized IPC race fixes |
 | `v0.1.0` *(released)* | AMD Baseline | `0` — Standalone AMD Lemonade / Ryzen AI (`ai-lemonade`) + pluggable Cargo feature flags | `1` — Onboarding Wizard, Hybrid XLSX Studio, City Window Glass UI, Filings, Cashflow/TCC, Assets | `0` — Baseline QoS (GPU idle pause, offscreen curtain buffer, 0-PII hardening) |
 | `v2.0.0` *(planned)* | 3-Vendor Online Merge | `2` — Adds **Intel OpenVINO** (`ai-openvino`) + unified online modular resource manifest & MyInvois API | Expanded multi-profile workflows | Hardened 3-vendor release |
 
@@ -262,6 +265,27 @@ npm run tauri dev
   - **`v2.0.0` (Planned):** Unified 3-vendor online modular resource downloader adding Intel OpenVINO alongside AMD Lemonade & NVIDIA CUDA, plus direct MyInvois e-Invoice API integration.
 
 ---
+
+## Open-Source Credits & Attribution
+
+- **GridCraft Spreadsheet Architecture**: Built-in **GridCraft** Studio draws on the open-source pure-Rust spreadsheet architecture and layered engine conventions of **[GridCraft by ArtCraft](https://getartcraft.com/apps/gridcraft)** ([Documentation Wiki](https://craft.wiki/apps/gridcraft/overview/) • [`storytold/gridcraft`](https://github.com/storytold/gridcraft)), dual-licensed under **MIT OR Apache-2.0**.
+
+## What's New in `v1.3.0` (incl. `v1.2.0` Foundation)
+
+- **Hybrid A4 Claim Form & Overflow Continuation** (`src-tauri/src/claims.rs`, `src/views/ExpenseClaimsView.tsx`, `Templete/Claim_Form_Template.xlsx`):
+  - Clean blank **6-sheet** Excel claim template (Portrait A4 `Claim Summary` & `Company Setup`, Landscape A4 `Travel & Mileage`, auto-hiding / auto-duplicating `Travel & Mileage (Cont.)`, `Allowances & Lodging`, and `Misc & Purchases`), merged empty `COMPANY LOGO` boxes, and configurable Mileage Rate (default **RM 0.60/km**).
+  - Pure-Rust `FlateDecode` PDF parser scanning `<Workspace>/Claims/*.pdf` or drag-and-drop uploads, verifying totals in exact integer `sen`, flagging mismatches, archiving PDFs under `Database/claims_archive/`, and **two-way live syncing `SUBMITTED` claims into Document Filing Records** with generated `.xlsx` + A4 PDF export.
+- **GridCraft Spreadsheet Studio — 90%+ Excel Parity** (`src-tauri/src/gridcraft_engine.rs`, `src/views/GridCraftView.tsx`):
+  - Light Excel-paper default + 1-click Dark/Light toggle, full **9-tab Ribbon** (0 dead buttons), **55+ Excel formulas** with live cross-sheet recalculation & 0 audit errors, native 50–200% zoom scaling with glued sticky headers & Freeze Panes, Excel right-click context menu, Formula Bar `Tab`/`Enter` commit-and-move, Find & Replace, Format Painter, and Data Validation.
+  - **Full Image Rendering, Paste & Toggle**: Renders both native Excel 365 **`Place in Cell`** RichData (with Formula Bar `[img]` chip) and **`Place over Cells`** DrawingML images (drag-to-move + resize handles), **`Ctrl+V`** clipboard image paste, **`Insert → Picture`**, and the floating **`Place in Cell` ↔ `Place over Cells`** button.
+  - Always-visible **`Powered by GridCraft`** pill with hover card & clickable attribution links ([GridCraft by ArtCraft](https://getartcraft.com/apps/gridcraft) • [Wiki](https://craft.wiki/apps/gridcraft/overview/) • [`storytold/gridcraft`](https://github.com/storytold/gridcraft), **MIT OR Apache-2.0**).
+- **Smart Dual-Logo Aspect-Ratio Engine & Native Excel 365 "Place in Cell"** (`excel.rs`, `company.rs`):
+  - Landscape (`>1.15:1`) + Square/Portrait (`≤1.15:1`) upload slots with automatic aspect-ratio detection, SVG/WebP→PNG rasterization, per-sheet log-ratio matcher, native Excel 365 RichData `"Place in Cell"` embedding (`HasRichDataType=True`, `Shapes=0`), and instant `Company Setup` + template auto-sync.
+- **Full Warehouse & Stock Inventory** (`src-tauri/src/inventory.rs`, `src/views/WarehouseView.tsx`):
+  - Tracks SKUs, quantity, min reorder alerts, Cost vs Selling Price, Bin/Rack locations, supplier links, manual picture uploads (`Database/inventory_images/`), conditional **`Batch`**, **`Perishable`** (`manufacture_date` + `expired_date` FEFO 30-day alerts), and **`Serialized (S/N)`** tracking with per-unit `inventory_serials` registry, immutable `inventory_movements` ledger, Filing & Claim restock hooks, and **Pick from Warehouse** inside `FilingBuilderModal`.
+- **Dual-Framework Windows Binaries (`v1.2.0`)**:
+  - **`Ferrodesk_installation.exe`** (ethical `perMachine` NSIS installer with Admin UAC once, template folder picker, narrow ACLs, `Claims/` folder creation & embedded 2-mode `Uninstall.exe`).
+  - **`Ferrodesk-temporary.exe`** (standalone portable / direct-run binary).
 
 ## Project Documentation & AI Context
 

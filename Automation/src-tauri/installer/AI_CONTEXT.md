@@ -45,8 +45,9 @@ Resolution priority in `workspace.rs`:
 
 ## Non-Destructive Reinstall Invariant
 
-- `NSIS_HOOK_POSTINSTALL` creates `Templete`, `Database`, `Quatation`, `Invoice`, `Local Order`, and `Service Order` if missing.
-- Bundled blank `.xlsx` templates are copied **ONLY if the target file does not already exist** — reinstalling or upgrading must **never** overwrite customized user templates or live SQLite databases.
+- `NSIS_HOOK_POSTINSTALL` creates `Templete`, `Database`, `Quatation`, `Invoice`, `Local Order`, `Service Order`, and `Claims` if missing.
+- Bundled blank `.xlsx` templates (6 normalized master templates in `Templete/`, zero media/drawings/RichData) are copied **ONLY if the target file does not already exist** — reinstalling or upgrading must **never** overwrite customized user templates or live SQLite databases.
+- Release distribution (`v1.3.0`) ships both **`Ferrodesk_installation.exe`** (NSIS `perMachine` installer embedding two-mode `Uninstall.exe`) and **`Ferrodesk-temporary.exe`** (standalone portable/direct-run binary).
 
 ## Two-Mode `Uninstall.exe` Safety Contract & Self-Delete Pattern
 

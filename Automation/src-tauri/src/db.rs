@@ -70,6 +70,82 @@ fn run_company_profile_migrations(conn: &Connection) -> Result<(), String> {
     Ok(())
 }
 
+/// Idempotently upgrades the `documents` table CHECK constraint to allow `doc_type = 'CLM'`
+/// so Expense Claims live-sync into Document Filing Records on both fresh and legacy databases.
+fn run_documents_clm_migration(conn: &Connection) -> Result<(), String> {
+    let table_sql: Option<String> = conn
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'documents'",
+            [],
+            |r| r.get(0),
+        )
+        .ok();
+    let Some(sql) = table_sql else {
+        return Ok(());
+    };
+    if sql.contains("'CLM'") {
+        return Ok(());
+    }
+
+    // In SQLite, PRAGMA foreign_keys MUST be toggled outside an active transaction.
+    conn.execute_batch("PRAGMA foreign_keys = OFF;")
+        .map_err(|e| format!("Failed to disable foreign_keys for documents CLM migration: {e}"))?;
+
+    let rebuild_res = conn.execute_batch(
+        "BEGIN IMMEDIATE;
+         CREATE TABLE documents_clm_mig (
+             id                      INTEGER PRIMARY KEY,
+             doc_type                TEXT NOT NULL CHECK (doc_type IN ('QT', 'INV', 'LO', 'SO_ITEMIZED', 'SO_PACKAGE', 'CLM')),
+             doc_no                  TEXT NOT NULL UNIQUE,
+             contact_id              INTEGER REFERENCES contacts(id),
+             source_doc_id           INTEGER REFERENCES documents(id),
+             reference_no            TEXT,
+             issue_date              TEXT NOT NULL,
+             due_or_target_date      TEXT,
+             project_summary         TEXT,
+             subtotal_sen            INTEGER NOT NULL DEFAULT 0,
+             discount_sen            INTEGER NOT NULL DEFAULT 0,
+             total_sen               INTEGER NOT NULL DEFAULT 0,
+             status                  TEXT NOT NULL DEFAULT 'Draft',
+             paid_date               TEXT,
+             xlsx_path               TEXT,
+             pdf_path                TEXT,
+             notes                   TEXT,
+             created_at              TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+             updated_at              TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+         );
+         INSERT INTO documents_clm_mig (
+             id, doc_type, doc_no, contact_id, source_doc_id, reference_no,
+             issue_date, due_or_target_date, project_summary, subtotal_sen,
+             discount_sen, total_sen, status, paid_date, xlsx_path, pdf_path,
+             notes, created_at, updated_at
+         )
+         SELECT
+             id, doc_type, doc_no, contact_id, source_doc_id, reference_no,
+             issue_date, due_or_target_date, project_summary, subtotal_sen,
+             discount_sen, total_sen, status, paid_date, xlsx_path, pdf_path,
+             notes, created_at, updated_at
+         FROM documents;
+         DROP TABLE documents;
+         ALTER TABLE documents_clm_mig RENAME TO documents;
+         CREATE INDEX IF NOT EXISTS idx_documents_type_status ON documents(doc_type, status);
+         CREATE INDEX IF NOT EXISTS idx_documents_contact ON documents(contact_id);
+         CREATE INDEX IF NOT EXISTS idx_documents_issue_date ON documents(issue_date);
+         COMMIT;",
+    );
+
+    if let Err(err) = rebuild_res {
+        let _ = conn.execute_batch("ROLLBACK;");
+        let _ = conn.execute_batch("PRAGMA foreign_keys = ON;");
+        return Err(format!("Failed to migrate documents table for CLM support: {err}"));
+    }
+
+    conn.execute_batch("PRAGMA foreign_keys = ON;")
+        .map_err(|e| format!("Failed to re-enable foreign_keys after documents CLM migration: {e}"))?;
+
+    Ok(())
+}
+
 pub fn init_database(ssm_root: &Path) -> Result<Connection, String> {
     let db_dir = ssm_root.join("Database");
     fs::create_dir_all(&db_dir)
@@ -100,6 +176,9 @@ pub fn init_database(ssm_root: &Path) -> Result<Connection, String> {
     // Idempotent company_profile schema upgrades (onboarding, doc_prefix, logo_path, sst_reg_no, preferred_ai_framework)
     run_company_profile_migrations(&conn)?;
 
+    // Idempotent documents table upgrade to allow doc_type = 'CLM' (Expense Claims)
+    run_documents_clm_migration(&conn)?;
+
     // Idempotent AI settings & chat history tables (upgrades existing databases seamlessly)
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS ai_settings (
@@ -129,7 +208,133 @@ pub fn init_database(ssm_root: &Path) -> Result<Connection, String> {
             engine_used TEXT,
             created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
-        CREATE INDEX IF NOT EXISTS idx_chat_session ON chat_messages(session_id, id);",
+        CREATE INDEX IF NOT EXISTS idx_chat_session ON chat_messages(session_id, id);
+
+        CREATE TABLE IF NOT EXISTS app_sequences (
+            seq_key     TEXT PRIMARY KEY,
+            prefix      TEXT NOT NULL,
+            last_number INTEGER NOT NULL DEFAULT 0,
+            zero_pad    INTEGER NOT NULL DEFAULT 4
+        );
+        INSERT OR IGNORE INTO app_sequences (seq_key, prefix, last_number, zero_pad) VALUES
+            ('CLM', 'CLM-COMP-', 0, 4),
+            ('SKU', 'SKU-COMP-', 0, 4);
+
+        CREATE TABLE IF NOT EXISTS expense_claims (
+            id                      INTEGER PRIMARY KEY,
+            claim_no                TEXT NOT NULL UNIQUE,
+            claimant_name           TEXT NOT NULL,
+            staff_id_or_position    TEXT,
+            department              TEXT,
+            claim_period            TEXT NOT NULL,
+            submission_date         TEXT NOT NULL,
+            payout_bank             TEXT,
+            payout_account_no       TEXT,
+            travel_sen              INTEGER NOT NULL DEFAULT 0,
+            subsistence_lodging_sen INTEGER NOT NULL DEFAULT 0,
+            entertainment_sen       INTEGER NOT NULL DEFAULT 0,
+            misc_stock_sen          INTEGER NOT NULL DEFAULT 0,
+            gross_total_sen         INTEGER NOT NULL DEFAULT 0,
+            advance_deduction_sen   INTEGER NOT NULL DEFAULT 0,
+            stated_net_sen          INTEGER NOT NULL DEFAULT 0,
+            computed_net_sen        INTEGER NOT NULL DEFAULT 0,
+            tally_status            TEXT NOT NULL DEFAULT 'VERIFIED_MATCH'
+                                    CHECK (tally_status IN ('VERIFIED_MATCH', 'MISMATCH_FLAGGED', 'MANUAL_ENTRY')),
+            tally_diff_sen          INTEGER NOT NULL DEFAULT 0,
+            tally_notes             TEXT,
+            status                  TEXT NOT NULL DEFAULT 'SUBMITTED'
+                                    CHECK (status IN ('DRAFT', 'SUBMITTED', 'VERIFIED', 'APPROVED', 'PAID', 'REJECTED')),
+            source_pdf_path         TEXT,
+            source_file_hash        TEXT,
+            xlsx_path               TEXT,
+            cashflow_synced         INTEGER NOT NULL DEFAULT 0,
+            approved_by             TEXT,
+            approved_at             TEXT,
+            notes                   TEXT,
+            created_at              TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at              TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_expense_claims_status ON expense_claims(status, submission_date);
+
+        CREATE TABLE IF NOT EXISTS expense_claim_items (
+            id                      INTEGER PRIMARY KEY,
+            claim_id                INTEGER NOT NULL REFERENCES expense_claims(id) ON DELETE CASCADE,
+            line_order              INTEGER NOT NULL,
+            category                TEXT NOT NULL CHECK (category IN ('TRAVEL', 'SUBSISTENCE_LODGING', 'ENTERTAINMENT', 'MISC_STOCK')),
+            item_date               TEXT,
+            vendor_or_route         TEXT,
+            purpose                 TEXT NOT NULL,
+            distance_km             REAL,
+            trip_multiplier         INTEGER DEFAULT 1,
+            rate_sen_per_km         INTEGER DEFAULT 60,
+            toll_sen                INTEGER NOT NULL DEFAULT 0,
+            parking_sen             INTEGER NOT NULL DEFAULT 0,
+            allowance_sen           INTEGER NOT NULL DEFAULT 0,
+            receipt_no              TEXT,
+            inventory_item_id       INTEGER,
+            restock_qty             REAL DEFAULT 0,
+            amount_sen              INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_expense_claim_items_claim ON expense_claim_items(claim_id, line_order);
+
+        CREATE TABLE IF NOT EXISTS inventory_items (
+            id                      INTEGER PRIMARY KEY,
+            sku                     TEXT NOT NULL UNIQUE,
+            name                    TEXT NOT NULL,
+            category                TEXT NOT NULL DEFAULT 'Component',
+            unit                    TEXT NOT NULL DEFAULT 'pcs',
+            quantity                REAL NOT NULL DEFAULT 0,
+            min_stock_qty           REAL NOT NULL DEFAULT 0,
+            cost_price_sen          INTEGER NOT NULL DEFAULT 0,
+            sell_price_sen          INTEGER NOT NULL DEFAULT 0,
+            image_path              TEXT,
+            in_stock_date           TEXT NOT NULL,
+            bin_location            TEXT,
+            supplier_contact_id     INTEGER REFERENCES contacts(id),
+            is_batch_tracked        INTEGER NOT NULL DEFAULT 0,
+            batch_number            TEXT,
+            is_perishable           INTEGER NOT NULL DEFAULT 0,
+            manufacture_date        TEXT,
+            expired_date            TEXT,
+            is_serialized           INTEGER NOT NULL DEFAULT 0,
+            notes                   TEXT,
+            is_active               INTEGER NOT NULL DEFAULT 1,
+            created_at              TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at              TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_inventory_sku_cat ON inventory_items(is_active, category, name);
+
+        CREATE TABLE IF NOT EXISTS inventory_serials (
+            id                      INTEGER PRIMARY KEY,
+            item_id                 INTEGER NOT NULL REFERENCES inventory_items(id) ON DELETE CASCADE,
+            serial_no               TEXT NOT NULL,
+            batch_number            TEXT,
+            status                  TEXT NOT NULL DEFAULT 'IN_STOCK'
+                                    CHECK (status IN ('IN_STOCK', 'RESERVED', 'SOLD', 'USED_IN_SERVICE', 'DEFECTIVE')),
+            linked_document_id      INTEGER REFERENCES documents(id),
+            in_stock_date           TEXT NOT NULL,
+            out_date                TEXT,
+            notes                   TEXT,
+            UNIQUE(item_id, serial_no)
+        );
+        CREATE INDEX IF NOT EXISTS idx_inventory_serials_item ON inventory_serials(item_id, status);
+
+        CREATE TABLE IF NOT EXISTS inventory_movements (
+            id                      INTEGER PRIMARY KEY,
+            item_id                 INTEGER NOT NULL REFERENCES inventory_items(id) ON DELETE CASCADE,
+            movement_type           TEXT NOT NULL
+                                    CHECK (movement_type IN ('STOCK_IN', 'SALE_OUT', 'SERVICE_USE', 'LO_RESTOCK', 'CLAIM_RESTOCK', 'ADJUSTMENT', 'EXPIRED_WRITEOFF')),
+            qty_delta               REAL NOT NULL,
+            balance_after           REAL NOT NULL,
+            unit_cost_sen           INTEGER NOT NULL DEFAULT 0,
+            serial_nos_json         TEXT,
+            reference_label         TEXT,
+            document_id             INTEGER REFERENCES documents(id),
+            claim_id                INTEGER REFERENCES expense_claims(id),
+            notes                   TEXT,
+            created_at              TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_inventory_movements_item ON inventory_movements(item_id, id DESC);",
     )
     .map_err(|e| format!("Failed to initialize ai_settings table: {e}"))?;
 
@@ -333,6 +538,9 @@ pub fn sequence_key_for_doc_type(doc_type: &str) -> Result<&'static str, String>
         "INV" => Ok("INV"),
         "LO" => Ok("LO"),
         "SO_ITEMIZED" | "SO_PACKAGE" | "SO" => Ok("SO"),
+        // Expense Claims keep their counter in `app_sequences` (seq_key = 'CLM') and their
+        // numbers in `expense_claims.claim_no` — see `next_available_doc_number`.
+        "CLM" => Ok("CLM"),
         _ => Err(format!("Unsupported doc_type: {doc_type}")),
     }
 }
@@ -389,12 +597,53 @@ fn qt_exists_with_suffix(conn: &Connection, suffix: i64) -> Option<String> {
     None
 }
 
+/// Read-only preview of the next Expense Claim number (`app_sequences.seq_key = 'CLM'` +
+/// `expense_claims.claim_no`). Does not advance the counter.
+fn next_available_claim_number(conn: &Connection) -> Result<(String, i64), String> {
+    let (prefix, last_number, zero_pad): (String, i64, i64) = conn
+        .query_row(
+            "SELECT prefix, last_number, zero_pad FROM app_sequences WHERE seq_key = 'CLM'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap_or_else(|_| ("CLM-COMP-".to_string(), 0, 4));
+    let mut stmt = conn
+        .prepare("SELECT claim_no FROM expense_claims")
+        .map_err(|e| format!("Failed to scan expense_claims for sequence: {e}"))?;
+    let max_existing: i64 = stmt
+        .query_map([], |r| r.get::<_, String>(0))
+        .map_err(|e| e.to_string())?
+        .filter_map(Result::ok)
+        .filter_map(|no| parse_doc_suffix(&no))
+        .max()
+        .unwrap_or(0);
+    let mut candidate_num = last_number.max(max_existing) + 1;
+    for _ in 0..10_000 {
+        let candidate = format!("{prefix}{candidate_num:0width$}", width = zero_pad.max(1) as usize);
+        let taken: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM expense_claims WHERE LOWER(claim_no) = LOWER(?1)",
+                params![candidate],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        if taken == 0 {
+            return Ok((candidate, candidate_num));
+        }
+        candidate_num += 1;
+    }
+    Err("Unable to find available document number for CLM".to_string())
+}
+
 pub fn next_available_doc_number(
     conn: &Connection,
     doc_type: &str,
     convert_from_doc_no: Option<&str>,
 ) -> Result<(String, i64), String> {
     let seq_key = sequence_key_for_doc_type(doc_type)?;
+    if seq_key == "CLM" {
+        return next_available_claim_number(conn);
+    }
     let (prefix, last_number, zero_pad): (String, i64, i64) = conn
         .query_row(
             "SELECT prefix, last_number, zero_pad FROM document_sequences WHERE doc_type = ?1",
@@ -461,8 +710,17 @@ pub fn check_doc_no_availability_inner(
         });
     }
 
-    // 1. Strict duplicate check across ALL documents
-    if doc_no_exists(conn, trimmed) {
+    // 1. Strict duplicate check across ALL documents (and Expense Claims for CLM)
+    let claim_dup = doc_type == "CLM"
+        && conn
+            .query_row(
+                "SELECT COUNT(*) FROM expense_claims WHERE LOWER(claim_no) = LOWER(?1)",
+                params![trimmed],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap_or(0)
+            > 0;
+    if doc_no_exists(conn, trimmed) || claim_dup {
         return Ok(DocNoAvailability {
             available: false,
             is_backfill: false,
@@ -473,7 +731,11 @@ pub fn check_doc_no_availability_inner(
     let seq_key = sequence_key_for_doc_type(doc_type)?;
     let last_number: i64 = conn
         .query_row(
-            "SELECT last_number FROM document_sequences WHERE doc_type = ?1",
+            if seq_key == "CLM" {
+                "SELECT last_number FROM app_sequences WHERE seq_key = ?1"
+            } else {
+                "SELECT last_number FROM document_sequences WHERE doc_type = ?1"
+            },
             params![seq_key],
             |r| r.get(0),
         )
@@ -542,8 +804,8 @@ mod tests {
             )
             .expect("Failed to query table count");
         assert_eq!(
-            table_count, 13,
-            "Expected 13 tables in workspace.db (including ai_settings & chat_messages)"
+            table_count, 19,
+            "Expected 19 tables in workspace.db (including ai_settings, chat_messages, claims & warehouse inventory)"
         );
 
         let contacts_count: i64 = conn
@@ -707,6 +969,91 @@ mod tests {
             })
             .expect("Expected ai_settings row 1");
         assert!(endpoint.contains("13305"));
+
+        drop(conn);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn test_clm_doc_type_sequence_and_availability() {
+        let root = make_temp_workspace("clm_seq");
+        let conn = init_database(&root).expect("Database initialization failed");
+
+        assert_eq!(sequence_key_for_doc_type("CLM").unwrap(), "CLM");
+        let (next_clm, num_clm) = next_available_doc_number(&conn, "CLM", None).unwrap();
+        assert_eq!(next_clm, "CLM-COMP-0001");
+        assert_eq!(num_clm, 1);
+
+        let avail = check_doc_no_availability_inner(&conn, "CLM", "CLM-COMP-0001", None).unwrap();
+        assert!(avail.available);
+
+        // Insert CLM-COMP-0001 into expense_claims -> duplicate must be blocked and next advances to 0002
+        conn.execute(
+            "INSERT INTO expense_claims (claim_no, claimant_name, claim_period, submission_date)
+             VALUES ('CLM-COMP-0001', 'Alex Tan', '2026-12', '2026-12-30')",
+            [],
+        )
+        .unwrap();
+
+        let dup = check_doc_no_availability_inner(&conn, "CLM", "CLM-COMP-0001", None).unwrap();
+        assert!(!dup.available, "Existing CLM-COMP-0001 must not be available");
+
+        let (next_clm2, num_clm2) = next_available_doc_number(&conn, "CLM", None).unwrap();
+        assert_eq!(next_clm2, "CLM-COMP-0002");
+        assert_eq!(num_clm2, 2);
+
+        drop(conn);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn test_documents_clm_migration_preserves_existing_rows_and_allows_clm() {
+        let root = make_temp_workspace("clm_mig");
+        let db_dir = root.join("Database");
+        fs::create_dir_all(&db_dir).unwrap();
+        let db_path = db_dir.join("workspace.db");
+
+        // Create a legacy DB using the original schema (without 'CLM' in documents CHECK)
+        {
+            let legacy = Connection::open(&db_path).unwrap();
+            legacy.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+            legacy.execute_batch(EMBEDDED_INITIAL_SCHEMA_SQL).unwrap();
+            seed_demo_sample_data(&legacy).unwrap();
+            // Confirm legacy schema blocks CLM before migration
+            let blocked = legacy.execute(
+                "INSERT INTO documents (doc_type, doc_no, issue_date, status) VALUES ('CLM', 'CLM-COMP-0001', '2026-12-30', 'Submitted')",
+                [],
+            );
+            assert!(blocked.is_err(), "Legacy CHECK constraint should reject CLM");
+        }
+
+        // Now run init_database -> must migrate cleanly preserving QT/INV + document_items
+        let conn = init_database(&root).expect("Migration via init_database failed");
+        let fk_errors: i64 = conn
+            .prepare("PRAGMA foreign_key_check")
+            .unwrap()
+            .query_map([], |_| Ok(1i64))
+            .unwrap()
+            .count() as i64;
+        assert_eq!(fk_errors, 0, "Foreign key check must pass with zero violations");
+
+        let existing_docs: i64 = conn
+            .query_row("SELECT COUNT(*) FROM documents", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(existing_docs, 2, "Existing QT and INV rows must be preserved");
+
+        let existing_items: i64 = conn
+            .query_row("SELECT COUNT(*) FROM document_items", [], |r| r.get(0))
+            .unwrap();
+        assert!(existing_items >= 3, "Existing document_items must be preserved");
+
+        // Now inserting doc_type = 'CLM' must succeed
+        conn.execute(
+            "INSERT INTO documents (doc_type, doc_no, issue_date, total_sen, status, xlsx_path)
+             VALUES ('CLM', 'CLM-COMP-0001', '2026-12-30', 12550, 'Submitted', 'Claims/CLM-COMP-0001_Claim.xlsx')",
+            [],
+        )
+        .expect("Migrated documents table must allow doc_type = 'CLM'");
 
         drop(conn);
         let _ = fs::remove_dir_all(&root);

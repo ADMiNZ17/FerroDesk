@@ -1,8 +1,8 @@
 # FerroDesk — Master Architecture & Blueprint
 
-> **Product**: FerroDesk (`ferro-desk`, `v0.1.0`) — Published by **ADMNZ**
+> **Product**: FerroDesk (`ferro-desk`, `v1.3.0`) — Published by **ADMNZ**
 > **Workspace Root**: `<WORKSPACE_ROOT>` (resolved dynamically via `workspace::resolve_ssm_root()`)
-> **Status**: Active `v0.1.0` Multi-Framework Preview
+> **Status**: Active `v1.3.0` Dual-Framework Release (`Ferrodesk_installation.exe` & `Ferrodesk-temporary.exe`)
 
 ---
 
@@ -151,3 +151,12 @@ Design tokens live in [UI_DESIGN_TOKENS.json](design/UI_DESIGN_TOKENS.json).
 - **Event-Driven GPU Idle Pause:** Ambient canvas runs at `dpr = 1` capped at ~30 FPS only during active rain/thunder/transitions and pauses completely when calm weather settles.
 - **Static Ceiling Studio Downlights:** Pure CSS optical stack costing zero idle GPU cycles.
 - **Offscreen Curtain Frame Buffer:** Smooth zero-flicker cloth curtain scrubbing.
+
+---
+
+## 8. Operations, GridCraft, Dual-Logo & Warehouse Suite (`v1.3.0` / `v1.2.0`)
+
+- **Hybrid A4 Expense Claims & Live Filing Sync (`src-tauri/src/claims.rs`, `src/views/ExpenseClaimsView.tsx`):** Clean 6-sheet `Templete/Claim_Form_Template.xlsx` (Portrait A4 `Claim Summary` & `Company Setup`, Landscape A4 `Travel & Mileage`, auto-hiding / auto-duplicating `Travel & Mileage (Cont.)`, `Allowances & Lodging`, and `Misc & Purchases`), configurable Mileage Rate (default RM 0.60/km), merged empty `COMPANY LOGO` boxes, pure-Rust `FlateDecode` PDF parser scanning `<Workspace>/Claims/*.pdf` and drag-and-drop uploads, integer-`sen` auto-tally (`VERIFIED_MATCH` vs `MISMATCH_FLAGGED`), archiving in `Database/claims_archive/`, and two-way live sync of `SUBMITTED` claims into Document Filing Records (`.xlsx` + A4 PDF export).
+- **GridCraft Spreadsheet Studio (`src-tauri/src/gridcraft_engine.rs`, `src/views/GridCraftView.tsx`):** 90%+ Excel parity with Light Excel-paper default + Dark/Light toggle, full 9-tab Ribbon (0 dead buttons), 55+ Excel formulas, live cross-sheet recalc, relative-reference Fill-Down shifting, native 50–200% zoom with glued sticky headers & Freeze Panes, right-click context menu, Formula Bar `Tab`/`Enter` commit-and-move, Find & Replace, Format Painter, Data Validation, **`Place in Cell` RichData + `Place over Cells` DrawingML image rendering, `Ctrl+V` paste, `Insert → Picture`, and floating toggle button**. Prominently credits **[GridCraft by ArtCraft](https://getartcraft.com/apps/gridcraft)** ([Wiki](https://craft.wiki/apps/gridcraft/overview/), `storytold/gridcraft`, MIT OR Apache-2.0).
+- **Smart Dual-Logo Aspect-Ratio Engine & Native Excel 365 "Place in Cell" (`excel.rs`, `company.rs`):** Landscape (`>1.15:1`) + Square/Portrait (`≤1.15:1`) upload slots, SVG/WebP→PNG rasterization, per-sheet log-ratio matcher, and native Excel 365 RichData embedding (`xl/metadata.xml`, `xl/richData/*`, `HasRichDataType=True`, `Shapes=0`).
+- **Full Warehouse & Stock Inventory (`src-tauri/src/inventory.rs`, `src/views/WarehouseView.tsx`):** Tracks SKUs, quantity, min reorder alerts, Cost vs Sell price (integer `sen`), Bin/Rack, Supplier link, manual photo upload (`Database/inventory_images/`), conditional **`Batch`**, **`Perishable`** (`manufacture_date` + `expired_date` FEFO 30-day alerts), and **`Serialized (S/N)`** tracking (`inventory_serials`), immutable `inventory_movements` ledger, Filing & Claim restock hooks, and **Pick from Warehouse** inside `FilingBuilderModal.tsx`.

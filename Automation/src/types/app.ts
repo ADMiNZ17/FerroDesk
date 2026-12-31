@@ -38,6 +38,8 @@ export interface AppPreferences {
 export type NavSection =
   | "overview"
   | "filings"
+  | "claims"
+  | "warehouse"
   | "xlsx_studio"
   | "xlsx-studio"
   | "cashflow"
@@ -79,6 +81,8 @@ export interface CompanyProfile {
   setup_completed?: boolean;
   doc_prefix?: string;
   logo_path?: string | null;
+  logo_landscape_path?: string | null;
+  logo_portrait_path?: string | null;
   preferred_ai_framework?: string | null;
 }
 
@@ -361,6 +365,8 @@ export interface CreateFilingItemInput {
   description: string;
   unit_price_sen: number;
   amount_sen: number;
+  inventory_item_id?: number | null;
+  serial_no?: string | null;
 }
 
 export interface CreateFilingInput {
@@ -609,10 +615,42 @@ export interface SaveCompanySetupInput {
   remove_logo?: boolean;
 }
 
+export interface LogoSlotInfo {
+  variant: "landscape" | "portrait" | string;
+  path: string;
+  data_url: string;
+  width: number;
+  height: number;
+  aspect_ratio: number;
+}
+
+export interface SheetLogoSyncEntry {
+  sheet_name: string;
+  logo_box_ref: string;
+  box_width_pt: number;
+  box_height_pt: number;
+  box_ratio: number;
+  chosen_variant: "landscape" | "portrait" | "none" | string;
+  logo_ratio: number | null;
+}
+
+export interface TemplateLogoSyncEntry {
+  filename: string;
+  box_ratio: number;
+  chosen_variant: "landscape" | "portrait" | "mixed" | "none" | string;
+  logo_ratio: number | null;
+  sheets: SheetLogoSyncEntry[];
+}
+
 export interface CompanyLogoResult {
   has_logo: boolean;
   logo_path: string | null;
   data_url: string | null;
+  landscape?: LogoSlotInfo | null;
+  portrait?: LogoSlotInfo | null;
+  uploaded_variant?: "landscape" | "portrait" | string | null;
+  templates_synced?: number;
+  template_sync_details?: TemplateLogoSyncEntry[];
 }
 
 export interface XlsxFileEntry {
@@ -627,6 +665,69 @@ export interface XlsxFileEntry {
   is_template: boolean;
 }
 
+export interface XlsxBorderEdge {
+  style: string;
+  color?: string | null;
+}
+
+export interface XlsxBorders {
+  top?: XlsxBorderEdge | null;
+  right?: XlsxBorderEdge | null;
+  bottom?: XlsxBorderEdge | null;
+  left?: XlsxBorderEdge | null;
+}
+
+export interface XlsxCellStyle {
+  style_index?: number | null;
+  font_name?: string | null;
+  font_size?: number | null;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  font_color?: string | null;
+  bg_color?: string | null;
+  h_align?: string | null;
+  v_align?: string | null;
+  wrap_text?: boolean;
+  num_fmt_id?: number | null;
+  num_fmt?: string | null;
+  borders?: XlsxBorders | null;
+}
+
+export interface XlsxCellStyleOverride {
+  font_name?: string | null;
+  font_size?: number | null;
+  bold?: boolean | null;
+  italic?: boolean | null;
+  underline?: boolean | null;
+  strike?: boolean | null;
+  font_color?: string | null;
+  bg_color?: string | null;
+  h_align?: string | null;
+  v_align?: string | null;
+  wrap_text?: boolean | null;
+  num_fmt?: string | null;
+  border_preset?: "none" | "thin" | "medium" | "double_bottom" | null;
+}
+
+export interface XlsxMergeRange {
+  ref_str: string;
+  start_row: number;
+  start_col: number;
+  end_row: number;
+  end_col: number;
+}
+
+export interface XlsxPageSetup {
+  orientation?: string | null;
+  paper_size?: number | null;
+  scale?: number | null;
+  fit_to_width?: number | null;
+  fit_to_height?: number | null;
+  fit_to_page?: boolean;
+}
+
 export interface XlsxCellData {
   cell_ref: string;
   row: number;
@@ -634,6 +735,21 @@ export interface XlsxCellData {
   value: string;
   formula: string | null;
   cell_type: string;
+  style?: XlsxCellStyle | null;
+}
+
+export interface XlsxSheetImage {
+  id: string;
+  placement: "in_cell" | "over_cells";
+  cell_ref: string;
+  from_row: number;
+  from_col: number;
+  to_row: number;
+  to_col: number;
+  alt_text: string;
+  data_url: string;
+  width_px: number;
+  height_px: number;
 }
 
 export interface XlsxSheetData {
@@ -643,6 +759,24 @@ export interface XlsxSheetData {
   max_row: number;
   max_col: number;
   cells: XlsxCellData[];
+  merges?: XlsxMergeRange[];
+  col_widths?: Record<string, number>;
+  row_heights?: Record<string, number>;
+  page_setup?: XlsxPageSetup | null;
+  hidden?: boolean;
+  images?: XlsxSheetImage[];
+}
+
+export interface XlsxImageSaveItem {
+  sheet_index: number;
+  placement: "in_cell" | "over_cells";
+  cell_ref: string;
+  from_row: number;
+  from_col: number;
+  to_row: number;
+  to_col: number;
+  alt_text: string;
+  data_url: string;
 }
 
 export interface XlsxWorkbookData {
@@ -658,6 +792,8 @@ export interface XlsxCellEdit {
   value: string;
   formula?: string | null;
   is_formula?: boolean;
+  style_override?: XlsxCellStyleOverride | null;
+  merge_range?: string | null;
 }
 
 export interface XlsxSaveResult {
@@ -670,4 +806,228 @@ export interface XlsxSyncResult {
   rel_path: string;
   synced_target: string;
   message: string;
+}
+
+// --- v1.2.0 GridCraft Engine, Expense Claims & Warehouse Inventory ---
+
+export interface GridCraftMeta {
+  engine_name: string;
+  license: string;
+  app_url: string;
+  wiki_url: string;
+  repo_url: string;
+  supported_functions: string[];
+}
+
+export interface EvaluatedWorkbookResult {
+  values: Record<string, string>;
+  evaluated_formulas: number;
+  error_count: number;
+}
+
+export interface ExpenseClaimItemRecord {
+  id: number;
+  claim_id: number;
+  line_order: number;
+  category: "TRAVEL" | "SUBSISTENCE_LODGING" | "ENTERTAINMENT" | "MISC_STOCK" | string;
+  item_date: string | null;
+  vendor_or_route: string | null;
+  purpose: string;
+  distance_km: number | null;
+  trip_multiplier: number;
+  rate_sen_per_km: number;
+  toll_sen: number;
+  parking_sen: number;
+  allowance_sen: number;
+  receipt_no: string | null;
+  inventory_item_id: number | null;
+  restock_qty: number;
+  amount_sen: number;
+}
+
+export interface ExpenseClaimRecord {
+  id: number;
+  claim_no: string;
+  claimant_name: string;
+  staff_id_or_position: string | null;
+  department: string | null;
+  claim_period: string;
+  submission_date: string;
+  payout_bank: string | null;
+  payout_account_no: string | null;
+  travel_sen: number;
+  subsistence_lodging_sen: number;
+  entertainment_sen: number;
+  misc_stock_sen: number;
+  gross_total_sen: number;
+  advance_deduction_sen: number;
+  stated_net_sen: number;
+  computed_net_sen: number;
+  tally_status: "VERIFIED_MATCH" | "MISMATCH_FLAGGED" | "MANUAL_ENTRY" | string;
+  tally_diff_sen: number;
+  tally_notes: string | null;
+  status: string;
+  source_pdf_path: string | null;
+  xlsx_path: string | null;
+  cashflow_synced: boolean;
+  approved_by: string | null;
+  approved_at: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface ExpenseClaimDetail {
+  claim: ExpenseClaimRecord;
+  items: ExpenseClaimItemRecord[];
+}
+
+export interface ClaimScanSummary {
+  scanned_files: number;
+  newly_imported: number;
+  skipped_duplicates: number;
+  matched_count: number;
+  mismatched_count: number;
+  errors: string[];
+  imported_claims: ExpenseClaimRecord[];
+}
+
+export interface CreateClaimItemInput {
+  category: string;
+  item_date?: string | null;
+  vendor_or_route?: string | null;
+  purpose: string;
+  distance_km?: number | null;
+  trip_multiplier?: number | null;
+  rate_sen_per_km?: number | null;
+  toll_sen?: number | null;
+  parking_sen?: number | null;
+  allowance_sen?: number | null;
+  receipt_no?: string | null;
+  inventory_item_id?: number | null;
+  restock_qty?: number | null;
+  amount_sen: number;
+}
+
+export interface CreateClaimInput {
+  claim_no?: string | null;
+  claimant_name: string;
+  staff_id_or_position?: string | null;
+  department?: string | null;
+  claim_period: string;
+  submission_date: string;
+  payout_bank?: string | null;
+  payout_account_no?: string | null;
+  advance_deduction_sen: number;
+  stated_net_sen?: number | null;
+  notes?: string | null;
+  items: CreateClaimItemInput[];
+}
+
+export interface InventorySerialRecord {
+  id: number;
+  item_id: number;
+  serial_no: string;
+  batch_number: string | null;
+  status: string;
+  linked_document_id: number | null;
+  in_stock_date: string;
+  out_date: string | null;
+  notes: string | null;
+}
+
+export interface InventoryMovementRecord {
+  id: number;
+  item_id: number;
+  movement_type: string;
+  qty_delta: number;
+  balance_after: number;
+  unit_cost_sen: number;
+  serial_nos_json: string | null;
+  reference_label: string | null;
+  document_id: number | null;
+  claim_id: number | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface InventoryItemRecord {
+  id: number;
+  sku: string;
+  name: string;
+  category: string;
+  unit: string;
+  quantity: number;
+  min_stock_qty: number;
+  cost_price_sen: number;
+  sell_price_sen: number;
+  image_path: string | null;
+  in_stock_date: string;
+  bin_location: string | null;
+  supplier_contact_id: number | null;
+  supplier_name: string | null;
+  is_batch_tracked: boolean;
+  batch_number: string | null;
+  is_perishable: boolean;
+  manufacture_date: string | null;
+  expired_date: string | null;
+  is_serialized: boolean;
+  notes: string | null;
+  is_active: boolean;
+  low_stock: boolean;
+  expiry_status: "NONE" | "OK" | "EXPIRING_SOON" | "EXPIRED" | string;
+  days_until_expiry: number | null;
+  active_serial_count: number;
+}
+
+export interface InventoryItemDetail {
+  item: InventoryItemRecord;
+  serials: InventorySerialRecord[];
+  movements: InventoryMovementRecord[];
+}
+
+export interface WarehouseSummary {
+  total_items: number;
+  total_units: number;
+  total_cost_value_sen: number;
+  total_retail_value_sen: number;
+  low_stock_count: number;
+  expiring_soon_count: number;
+  expired_count: number;
+}
+
+export interface SaveInventoryItemInput {
+  id?: number | null;
+  sku?: string | null;
+  name: string;
+  category: string;
+  unit: string;
+  quantity: number;
+  min_stock_qty: number;
+  cost_price_sen: number;
+  sell_price_sen: number;
+  in_stock_date: string;
+  bin_location?: string | null;
+  supplier_contact_id?: number | null;
+  is_batch_tracked: boolean;
+  batch_number?: string | null;
+  is_perishable: boolean;
+  manufacture_date?: string | null;
+  expired_date?: string | null;
+  is_serialized: boolean;
+  initial_serials?: string[] | null;
+  image_base64?: string | null;
+  image_filename?: string | null;
+  remove_image: boolean;
+  notes?: string | null;
+}
+
+export interface StockMovementInput {
+  item_id: number;
+  movement_type: string;
+  qty_delta: number;
+  unit_cost_sen?: number | null;
+  serial_nos?: string[] | null;
+  reference_label?: string | null;
+  record_cogs_cashflow: boolean;
+  notes?: string | null;
 }

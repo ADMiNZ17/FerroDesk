@@ -14,9 +14,9 @@ use crate::chatbot::{
     ChatMessageRecord, ChatReplyResult,
 };
 use crate::company::{
-    get_company_logo_data_url_inner, get_company_profile_inner, remove_company_logo_inner,
-    save_company_setup_inner, upload_company_logo_inner, CompanyLogoResult, CompanyProfileDto,
-    SaveCompanySetupInput,
+    get_company_logo_data_url_inner, get_company_logos_inner, get_company_profile_inner,
+    remove_company_logo_variant_inner, save_company_setup_inner, upload_company_logo_variant_inner,
+    CompanyLogoResult, CompanyProfileDto, SaveCompanySetupInput,
 };
 use crate::cuda_runtime::{
     answer_via_cuda_worker_engine, delete_cuda_model, deliberate_cuda,
@@ -32,9 +32,33 @@ use crate::db::{
     check_doc_no_availability_inner, init_database, next_available_doc_number,
     resolve_ssm_root, sequence_key_for_doc_type, DocNoAvailability,
 };
+use crate::claims::{
+    approve_and_reimburse_claim, create_expense_claim as create_claim_inner,
+    delete_expense_claim as delete_claim_inner, ensure_claim_template_exists,
+    get_expense_claim_detail as get_claim_detail_inner,
+    list_expense_claims as list_claims_inner, scan_submitted_claim_pdfs,
+    submit_claim_pdf_bytes, sync_all_claims_to_documents, sync_claim_to_documents,
+    sync_document_status_to_claim, ClaimScanSummary, CreateClaimInput, ExpenseClaimDetail,
+    ExpenseClaimRecord,
+};
 use crate::excel::{
     export_xlsx_to_pdf, generate_filing_xlsx, resolve_template_path, template_spec,
     FilingExcelInput, FilingItemInput,
+};
+use crate::gridcraft_engine::{
+    evaluate_workbook as gridcraft_eval_inner, fill_down_edits as gridcraft_fill_inner,
+    get_gridcraft_meta as gridcraft_meta_inner, EvaluatedWorkbookResult, FillRangeRequest,
+    GridCraftMeta,
+};
+use crate::inventory::{
+    apply_filing_stock_hook, delete_inventory_item as delete_inv_inner,
+    get_inventory_image_data_url as get_inv_img_inner,
+    get_inventory_item_detail as get_inv_detail_inner,
+    get_warehouse_summary as get_warehouse_summary_inner,
+    list_inventory_items as list_inv_inner, record_stock_movement as record_mov_inner,
+    save_inventory_item as save_inv_inner, upload_inventory_image as upload_inv_img_inner,
+    InventoryItemDetail, InventoryItemRecord, SaveInventoryItemInput, StockMovementInput,
+    WarehouseSummary,
 };
 use crate::hardware::{
     detect_hardware as probe_detected_hardware,
@@ -59,7 +83,7 @@ use crate::workspace::{
     set_workspace_root as update_workspace_root, BootstrapStatus,
 };
 use crate::xlsx_studio::{
-    create_xlsx_file_inner, import_xlsx_file_inner, list_xlsx_files_inner,
+    add_xlsx_sheet_inner, create_xlsx_file_inner, import_xlsx_file_inner, list_xlsx_files_inner,
     read_xlsx_workbook_inner, save_xlsx_edits_inner, sync_xlsx_to_database_inner, XlsxCellEdit,
     XlsxFileEntry, XlsxSaveResult, XlsxSyncResult, XlsxWorkbookData,
 };
@@ -389,6 +413,8 @@ pub struct CreateFilingItemInput {
     pub description: String,
     pub unit_price_sen: i64,
     pub amount_sen: i64,
+    pub inventory_item_id: Option<i64>,
+    pub serial_no: Option<String>,
 }
 
 #[derive(Deserialize, Clone)]
@@ -452,6 +478,7 @@ pub fn get_workspace_status() -> Result<WorkspaceStatus, String> {
         ("LO", "Local Order", "LO", 14_i64),
         ("SO_ITEMIZED", "Service Order — Itemized", "SO", 7_i64),
         ("SO_PACKAGE", "Service Order — Package", "SO", 7_i64),
+        ("CLM", "Expense Claim Form", "CLM", 30_i64),
     ];
 
     let mut templates = Vec::new();
@@ -483,7 +510,7 @@ pub fn get_workspace_status() -> Result<WorkspaceStatus, String> {
         });
     }
 
-    let folder_names = ["Quatation", "Invoice", "Local Order", "Service Order"];
+    let folder_names = ["Quatation", "Invoice", "Local Order", "Service Order", "Claims"];
     let mut output_folders = Vec::new();
     for name in folder_names {
         let dir = ssm_root.join(name);
@@ -528,6 +555,7 @@ pub fn get_workspace_status() -> Result<WorkspaceStatus, String> {
 pub fn get_dashboard_snapshot() -> Result<DashboardSnapshot, String> {
     let ssm_root = resolve_ssm_root();
     let conn = init_database(&ssm_root)?;
+    let _ = sync_all_claims_to_documents(&conn, &ssm_root);
 
     let company = conn
         .query_row(
@@ -601,11 +629,12 @@ pub fn get_dashboard_snapshot() -> Result<DashboardSnapshot, String> {
 
     let mut stmt = conn
         .prepare(
-            "SELECT d.id, d.doc_type, d.doc_no, c.name, d.reference_no, d.issue_date,
+            "SELECT d.id, d.doc_type, d.doc_no, COALESCE(c.name, ec.claimant_name), d.reference_no, d.issue_date,
                     d.due_or_target_date, d.project_summary, d.subtotal_sen, d.discount_sen,
                     d.total_sen, d.status, d.xlsx_path, d.pdf_path
              FROM documents d
              LEFT JOIN contacts c ON c.id = d.contact_id
+             LEFT JOIN expense_claims ec ON d.doc_type = 'CLM' AND LOWER(ec.claim_no) = LOWER(d.doc_no)
              ORDER BY d.issue_date DESC, d.id DESC",
         )
         .map_err(|e| e.to_string())?;
@@ -1192,11 +1221,12 @@ pub fn get_document_detail(document_id: i64) -> Result<DocumentDetail, String> {
 
     let (document, contact_id, notes) = conn
         .query_row(
-            "SELECT d.id, d.doc_type, d.doc_no, c.name, d.reference_no, d.issue_date,
+            "SELECT d.id, d.doc_type, d.doc_no, COALESCE(c.name, ec.claimant_name), d.reference_no, d.issue_date,
                     d.due_or_target_date, d.project_summary, d.subtotal_sen, d.discount_sen,
                     d.total_sen, d.status, d.xlsx_path, d.pdf_path, d.contact_id, d.notes
              FROM documents d
              LEFT JOIN contacts c ON c.id = d.contact_id
+             LEFT JOIN expense_claims ec ON d.doc_type = 'CLM' AND LOWER(ec.claim_no) = LOWER(d.doc_no)
              WHERE d.id = ?1",
             params![document_id],
             |r| {
@@ -1268,6 +1298,14 @@ pub async fn create_filing(
     if party_name.is_empty() {
         return Err("Client / Supplier name is required.".to_string());
     }
+
+    let stock_links: Vec<(Option<i64>, Option<String>, f64)> = input
+        .items
+        .iter()
+        .filter(|it| !it.description.trim().is_empty())
+        .take(12)
+        .map(|it| (it.inventory_item_id, it.serial_no.clone(), if it.qty <= 0.0 { 1.0 } else { it.qty }))
+        .collect();
 
     let valid_items: Vec<FilingItemInput> = input
         .items
@@ -1477,6 +1515,21 @@ pub async fn create_filing(
     tx.commit()
         .map_err(|e| format!("Failed to commit filing transaction: {e}"))?;
 
+    // Apply optional Warehouse stock deduction / restock hooks for linked line items
+    for (maybe_item_id, maybe_sn, qty) in stock_links {
+        if let Some(inv_id) = maybe_item_id {
+            let _ = apply_filing_stock_hook(
+                &conn,
+                &doc_type,
+                doc_id,
+                &doc_no,
+                inv_id,
+                qty,
+                maybe_sn.as_deref(),
+            );
+        }
+    }
+
     // Optional PDF export via Excel COM (non-fatal if Excel unavailable)
     let mut pdf_rel: Option<String> = None;
     let mut final_msg = format!("Generated {xlsx_rel}");
@@ -1546,6 +1599,14 @@ pub fn update_document_status(document_id: i64, status: String) -> Result<Status
     }
     let ssm_root = resolve_ssm_root();
     let conn = init_database(&ssm_root)?;
+    let doc_type: String = conn
+        .query_row(
+            "SELECT doc_type FROM documents WHERE id = ?1",
+            params![document_id],
+            |r| r.get(0),
+        )
+        .map_err(|_| "Document not found.".to_string())?;
+
     let paid_clause = if trimmed.eq_ignore_ascii_case("Paid") {
         ", paid_date = date('now')"
     } else {
@@ -1561,7 +1622,11 @@ pub fn update_document_status(document_id: i64, status: String) -> Result<Status
         return Err("Document not found.".to_string());
     }
 
-    let auto_cashflow_message = auto_record_document_cashflow(&conn, document_id, trimmed)?;
+    let auto_cashflow_message = if doc_type == "CLM" {
+        sync_document_status_to_claim(&conn, document_id, trimmed, "Employer Admin")?
+    } else {
+        auto_record_document_cashflow(&conn, document_id, trimmed)?
+    };
     Ok(StatusUpdateResult {
         status: trimmed.to_string(),
         auto_cashflow_message,
@@ -1836,6 +1901,9 @@ pub async fn sync_workspace_database(app: AppHandle) -> Result<SyncReport, Strin
         "SQLITE_WAL",
         "Reconciling documents, PDFs, receipts & sequences...",
     );
+
+    // Backfill expense claims into documents before reconciling disk files
+    let _ = sync_all_claims_to_documents(&conn, &ssm_root);
 
     // Reconcile documents against disk
     let mut tracked_xlsx = std::collections::HashSet::new();
@@ -3325,20 +3393,28 @@ pub fn upload_company_logo(
     filename: String,
     base64_data: Option<String>,
     base64_bytes: Option<String>,
+    slot: Option<String>,
 ) -> Result<CompanyLogoResult, String> {
     let payload = base64_data
         .or(base64_bytes)
         .ok_or_else(|| "Missing base64 logo payload.".to_string())?;
     let ssm_root = resolve_ssm_root();
     let conn = init_database(&ssm_root)?;
-    upload_company_logo_inner(&ssm_root, &conn, &filename, &payload)
+    upload_company_logo_variant_inner(&ssm_root, &conn, &filename, &payload, slot.as_deref())
 }
 
 #[tauri::command]
-pub fn remove_company_logo() -> Result<CompanyLogoResult, String> {
+pub fn remove_company_logo(slot: Option<String>) -> Result<CompanyLogoResult, String> {
     let ssm_root = resolve_ssm_root();
     let conn = init_database(&ssm_root)?;
-    remove_company_logo_inner(&ssm_root, &conn)
+    remove_company_logo_variant_inner(&ssm_root, &conn, slot.as_deref())
+}
+
+#[tauri::command]
+pub fn get_company_logos() -> Result<CompanyLogoResult, String> {
+    let ssm_root = resolve_ssm_root();
+    let conn = init_database(&ssm_root)?;
+    get_company_logos_inner(&ssm_root, &conn)
 }
 
 #[tauri::command]
@@ -3398,4 +3474,208 @@ pub fn sync_xlsx_to_database(rel_path: String) -> Result<XlsxSyncResult, String>
     let ssm_root = resolve_ssm_root();
     let conn = init_database(&ssm_root)?;
     sync_xlsx_to_database_inner(&ssm_root, &conn, &rel_path)
+}
+
+#[tauri::command]
+pub fn add_xlsx_sheet(
+    rel_path: String,
+    sheet_name: Option<String>,
+) -> Result<XlsxWorkbookData, String> {
+    let ssm_root = resolve_ssm_root();
+    add_xlsx_sheet_inner(&ssm_root, &rel_path, sheet_name.as_deref())
+}
+
+#[tauri::command]
+pub fn save_xlsx_images(
+    rel_path: String,
+    images: Vec<crate::xlsx_studio::XlsxImageSaveItem>,
+) -> Result<XlsxSaveResult, String> {
+    let ssm_root = resolve_ssm_root();
+    crate::xlsx_studio::save_xlsx_images_inner(&ssm_root, &rel_path, &images)
+}
+
+/* ============================================================================
+   External URL Opener (Strict https:// Allowlist)
+   ============================================================================ */
+
+#[tauri::command]
+pub fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !trimmed.starts_with("https://") && !trimmed.starts_with("http://") {
+        return Err("Only http/https external URLs are permitted.".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("cmd")
+            .args(["/C", "start", "", trimmed])
+            .spawn()
+            .map_err(|e| format!("Failed to open URL in browser: {e}"))?;
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = trimmed;
+        Err("Opening external URLs is configured for Windows desktop.".to_string())
+    }
+}
+
+/* ============================================================================
+   GridCraft Calculation Engine Commands
+   ============================================================================ */
+
+#[tauri::command]
+pub fn gridcraft_get_meta() -> GridCraftMeta {
+    gridcraft_meta_inner()
+}
+
+#[tauri::command]
+pub fn gridcraft_evaluate_workbook(
+    workbook: crate::xlsx_studio::XlsxWorkbookData,
+    edits: Vec<XlsxCellEdit>,
+) -> EvaluatedWorkbookResult {
+    gridcraft_eval_inner(&workbook, &edits)
+}
+
+#[tauri::command]
+pub fn gridcraft_fill_down(req: FillRangeRequest) -> Vec<XlsxCellEdit> {
+    gridcraft_fill_inner(&req)
+}
+
+/* ============================================================================
+   Expense Claims & Auto claim_form.pdf Tally Commands
+   ============================================================================ */
+
+#[tauri::command]
+pub fn ensure_claim_template() -> Result<String, String> {
+    let ssm_root = resolve_ssm_root();
+    let path = ensure_claim_template_exists(&ssm_root)?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn list_expense_claims() -> Result<Vec<ExpenseClaimRecord>, String> {
+    let ssm_root = resolve_ssm_root();
+    let conn = init_database(&ssm_root)?;
+    list_claims_inner(&conn)
+}
+
+#[tauri::command]
+pub fn get_expense_claim_detail(claim_id: i64) -> Result<ExpenseClaimDetail, String> {
+    let ssm_root = resolve_ssm_root();
+    let conn = init_database(&ssm_root)?;
+    get_claim_detail_inner(&conn, claim_id)
+}
+
+#[tauri::command]
+pub fn scan_claim_pdfs() -> Result<ClaimScanSummary, String> {
+    let ssm_root = resolve_ssm_root();
+    let conn = init_database(&ssm_root)?;
+    scan_submitted_claim_pdfs(&ssm_root, &conn)
+}
+
+#[tauri::command]
+pub fn submit_claim_pdf(
+    filename: String,
+    base64_data: String,
+) -> Result<ExpenseClaimDetail, String> {
+    let ssm_root = resolve_ssm_root();
+    let conn = init_database(&ssm_root)?;
+    submit_claim_pdf_bytes(&ssm_root, &conn, &filename, &base64_data)
+}
+
+#[tauri::command]
+pub fn create_expense_claim(input: CreateClaimInput) -> Result<ExpenseClaimDetail, String> {
+    let ssm_root = resolve_ssm_root();
+    let conn = init_database(&ssm_root)?;
+    let detail = create_claim_inner(&conn, &input)?;
+    sync_claim_to_documents(&conn, &ssm_root, detail.claim.id, true)?;
+    get_claim_detail_inner(&conn, detail.claim.id)
+}
+
+#[tauri::command]
+pub fn approve_expense_claim(
+    claim_id: i64,
+    approved_by: String,
+    payment_method: String,
+    bank_reference: Option<String>,
+) -> Result<ExpenseClaimDetail, String> {
+    let ssm_root = resolve_ssm_root();
+    let conn = init_database(&ssm_root)?;
+    approve_and_reimburse_claim(
+        &conn,
+        claim_id,
+        &approved_by,
+        &payment_method,
+        bank_reference.as_deref(),
+    )
+}
+
+#[tauri::command]
+pub fn delete_expense_claim(claim_id: i64) -> Result<(), String> {
+    let ssm_root = resolve_ssm_root();
+    let conn = init_database(&ssm_root)?;
+    delete_claim_inner(&conn, claim_id)
+}
+
+/* ============================================================================
+   Warehouse / Stock Inventory Commands
+   ============================================================================ */
+
+#[tauri::command]
+pub fn list_inventory_items() -> Result<Vec<InventoryItemRecord>, String> {
+    let ssm_root = resolve_ssm_root();
+    let conn = init_database(&ssm_root)?;
+    list_inv_inner(&conn)
+}
+
+#[tauri::command]
+pub fn get_warehouse_summary() -> Result<WarehouseSummary, String> {
+    let ssm_root = resolve_ssm_root();
+    let conn = init_database(&ssm_root)?;
+    get_warehouse_summary_inner(&conn)
+}
+
+#[tauri::command]
+pub fn get_inventory_item_detail(item_id: i64) -> Result<InventoryItemDetail, String> {
+    let ssm_root = resolve_ssm_root();
+    let conn = init_database(&ssm_root)?;
+    get_inv_detail_inner(&conn, item_id)
+}
+
+#[tauri::command]
+pub fn save_inventory_item(input: SaveInventoryItemInput) -> Result<InventoryItemDetail, String> {
+    let ssm_root = resolve_ssm_root();
+    let conn = init_database(&ssm_root)?;
+    save_inv_inner(&ssm_root, &conn, &input)
+}
+
+#[tauri::command]
+pub fn record_stock_movement(input: StockMovementInput) -> Result<InventoryItemDetail, String> {
+    let ssm_root = resolve_ssm_root();
+    let conn = init_database(&ssm_root)?;
+    record_mov_inner(&conn, &input)
+}
+
+#[tauri::command]
+pub fn upload_inventory_image(
+    item_id: i64,
+    filename: String,
+    base64_data: String,
+) -> Result<InventoryItemRecord, String> {
+    let ssm_root = resolve_ssm_root();
+    let conn = init_database(&ssm_root)?;
+    upload_inv_img_inner(&ssm_root, &conn, item_id, &filename, &base64_data)
+}
+
+#[tauri::command]
+pub fn get_inventory_image_data_url(rel_path: String) -> Result<Option<String>, String> {
+    let ssm_root = resolve_ssm_root();
+    get_inv_img_inner(&ssm_root, &rel_path)
+}
+
+#[tauri::command]
+pub fn delete_inventory_item(item_id: i64) -> Result<(), String> {
+    let ssm_root = resolve_ssm_root();
+    let conn = init_database(&ssm_root)?;
+    delete_inv_inner(&conn, item_id)
 }

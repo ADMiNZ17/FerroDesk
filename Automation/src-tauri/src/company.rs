@@ -6,7 +6,8 @@ use std::fs;
 use std::path::Path;
 
 use crate::excel::{
-    clear_template_logo, replace_template_logo, sync_company_to_template_xlsx, CompanySetupFields,
+    detect_logo_orientation, parse_image_dimensions, sync_company_setup_sheet,
+    sync_template_logos_smart, CompanySetupFields, LogoAsset, TemplateLogoSyncEntry,
 };
 
 const MAX_LOGO_BYTES: usize = 4 * 1024 * 1024; // 4 MB
@@ -54,6 +55,8 @@ pub struct CompanyProfileDto {
     pub setup_completed: bool,
     pub doc_prefix: String,
     pub logo_path: Option<String>,
+    pub logo_landscape_path: Option<String>,
+    pub logo_portrait_path: Option<String>,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -111,11 +114,26 @@ pub struct SaveCompanySetupInput {
     pub remove_logo: bool,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct LogoSlotInfo {
+    pub variant: String, // "landscape" | "portrait"
+    pub path: String,
+    pub data_url: String,
+    pub width: u32,
+    pub height: u32,
+    pub aspect_ratio: f64,
+}
+
 #[derive(Serialize, Clone, Debug)]
 pub struct CompanyLogoResult {
     pub has_logo: bool,
     pub logo_path: Option<String>,
     pub data_url: Option<String>,
+    pub landscape: Option<LogoSlotInfo>,
+    pub portrait: Option<LogoSlotInfo>,
+    pub uploaded_variant: Option<String>,
+    pub templates_synced: usize,
+    pub template_sync_details: Vec<TemplateLogoSyncEntry>,
 }
 
 /// Sanitizes a document prefix to uppercase ASCII alphanumeric characters (max 16 chars),
@@ -155,6 +173,8 @@ fn ensure_company_profile_columns(conn: &Connection) -> Result<(), String> {
         ("setup_completed", "ALTER TABLE company_profile ADD COLUMN setup_completed INTEGER NOT NULL DEFAULT 0"),
         ("doc_prefix", "ALTER TABLE company_profile ADD COLUMN doc_prefix TEXT NOT NULL DEFAULT 'COMP'"),
         ("logo_path", "ALTER TABLE company_profile ADD COLUMN logo_path TEXT"),
+        ("logo_landscape_path", "ALTER TABLE company_profile ADD COLUMN logo_landscape_path TEXT"),
+        ("logo_portrait_path", "ALTER TABLE company_profile ADD COLUMN logo_portrait_path TEXT"),
         ("sst_reg_no", "ALTER TABLE company_profile ADD COLUMN sst_reg_no TEXT"),
     ];
 
@@ -181,7 +201,8 @@ pub fn get_company_profile_inner(conn: &Connection) -> Result<CompanyProfileDto,
                 phone, email, signatory_name, signatory_title,
                 bank_name, bank_account_no, bank_account_name,
                 default_qt_days, default_inv_days, default_lo_days, default_so_days,
-                COALESCE(setup_completed, 0), COALESCE(doc_prefix, 'COMP'), logo_path
+                COALESCE(setup_completed, 0), COALESCE(doc_prefix, 'COMP'), logo_path,
+                logo_landscape_path, logo_portrait_path
          FROM company_profile WHERE id = 1",
         [],
         |r| {
@@ -211,6 +232,8 @@ pub fn get_company_profile_inner(conn: &Connection) -> Result<CompanyProfileDto,
                 setup_completed: r.get::<_, i64>(22)? != 0,
                 doc_prefix: r.get(23)?,
                 logo_path: r.get(24)?,
+                logo_landscape_path: r.get(25)?,
+                logo_portrait_path: r.get(26)?,
             })
         },
     )
@@ -269,6 +292,210 @@ fn iter_template_xlsx_files(ssm_root: &Path) -> Vec<std::path::PathBuf> {
     files
 }
 
+struct LoadedLogoSlot {
+    variant: &'static str,
+    rel_path: String,
+    bytes: Vec<u8>,
+    mime: &'static str,
+    width: u32,
+    height: u32,
+    aspect_ratio: f64,
+}
+
+impl LoadedLogoSlot {
+    fn to_info(&self) -> LogoSlotInfo {
+        LogoSlotInfo {
+            variant: self.variant.to_string(),
+            path: self.rel_path.clone(),
+            data_url: format!(
+                "data:{};base64,{}",
+                self.mime,
+                BASE64_STANDARD.encode(&self.bytes)
+            ),
+            width: self.width,
+            height: self.height,
+            aspect_ratio: (self.aspect_ratio * 100.0).round() / 100.0,
+        }
+    }
+
+    fn as_asset(&self) -> LogoAsset<'_> {
+        LogoAsset {
+            variant: self.variant,
+            bytes: &self.bytes,
+            width: self.width,
+            height: self.height,
+            aspect_ratio: self.aspect_ratio,
+        }
+    }
+}
+
+fn load_logo_slot_from_disk(
+    ssm_root: &Path,
+    variant: &'static str,
+    logo_path: Option<&str>,
+) -> Option<LoadedLogoSlot> {
+    let rel = logo_path.map(str::trim).filter(|s| !s.is_empty())?;
+    let full = ssm_root.join(rel);
+    if !full.is_file() {
+        return None;
+    }
+    let bytes = fs::read(&full).ok().filter(|b| !b.is_empty())?;
+    let mime = detect_image_format(&bytes)
+        .map(|(_, m)| m)
+        .unwrap_or_else(|| {
+            let lower = rel.to_ascii_lowercase();
+            if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
+                "image/jpeg"
+            } else if lower.ends_with(".webp") {
+                "image/webp"
+            } else {
+                "image/png"
+            }
+        });
+    let (w, h) = parse_image_dimensions(&bytes).unwrap_or_else(|| {
+        if variant == "landscape" {
+            (300, 100)
+        } else {
+            (256, 256)
+        }
+    });
+    let aspect_ratio = (w as f64) / (h.max(1) as f64);
+    Some(LoadedLogoSlot {
+        variant,
+        rel_path: rel.to_string(),
+        bytes,
+        mime,
+        width: w,
+        height: h,
+        aspect_ratio,
+    })
+}
+
+fn load_active_logo_slots(
+    ssm_root: &Path,
+    profile: &CompanyProfileDto,
+) -> (Option<LoadedLogoSlot>, Option<LoadedLogoSlot>) {
+    let mut land = load_logo_slot_from_disk(ssm_root, "landscape", profile.logo_landscape_path.as_deref());
+    let mut port = load_logo_slot_from_disk(ssm_root, "portrait", profile.logo_portrait_path.as_deref());
+
+    // Legacy single-column fallback: classify existing logo_path by aspect ratio
+    if land.is_none() && port.is_none() {
+        if let Some(legacy_rel) = profile.logo_path.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let full = ssm_root.join(legacy_rel);
+            if let Ok(bytes) = fs::read(&full) {
+                if !bytes.is_empty() {
+                    let (w, h) = parse_image_dimensions(&bytes).unwrap_or((256, 256));
+                    if detect_logo_orientation(w, h) == "landscape" {
+                        land = load_logo_slot_from_disk(ssm_root, "landscape", Some(legacy_rel));
+                    } else {
+                        port = load_logo_slot_from_disk(ssm_root, "portrait", Some(legacy_rel));
+                    }
+                }
+            }
+        }
+    }
+    (land, port)
+}
+
+fn profile_to_setup_fields(profile: &CompanyProfileDto) -> CompanySetupFields {
+    CompanySetupFields {
+        company_name: profile.company_name.clone(),
+        doc_prefix: Some(profile.doc_prefix.clone()),
+        ssm_reg_no: profile.ssm_reg_no.clone(),
+        address_line1: profile.address_line1.clone(),
+        address_line2: profile.address_line2.clone(),
+        address_line3: profile.address_line3.clone(),
+        correspondence_address: profile.correspondence_address.clone(),
+        phone: profile.phone.clone(),
+        email: profile.email.clone(),
+        signatory_name: profile.signatory_name.clone(),
+        signatory_title: profile.signatory_title.clone(),
+        signatory_contact: Some(profile.phone.clone()),
+        bank_name: profile.bank_name.clone(),
+        bank_account_no: profile.bank_account_no.clone(),
+        bank_account_name: profile.bank_account_name.clone(),
+        default_qt_days: Some(profile.default_qt_days),
+        default_inv_days: Some(profile.default_inv_days),
+        default_lo_days: Some(profile.default_lo_days),
+        default_so_days: Some(profile.default_so_days),
+    }
+}
+
+/// Ensures missing master templates exist, syncs `Company Setup` tabs across all templates
+/// (including `Claim_Form_Template.xlsx` B3:B8!) when company details are configured, and applies
+/// smart dual-logo proportional embedding to every template's `"COMPANY LOGO"` zone.
+fn sync_all_templates_company_and_logos(
+    ssm_root: &Path,
+    conn: &Connection,
+    ensure_templates: bool,
+) -> Result<Vec<TemplateLogoSyncEntry>, String> {
+    if ensure_templates {
+        let _ = crate::workspace::ensure_workspace_dirs(ssm_root);
+        let _ = crate::claims::ensure_claim_template_exists(ssm_root);
+    }
+
+    let profile = get_company_profile_inner(conn)?;
+    let setup_fields = profile_to_setup_fields(&profile);
+    let has_company_details = !profile.company_name.trim().is_empty();
+    let (land_slot, port_slot) = load_active_logo_slots(ssm_root, &profile);
+    let land_asset = land_slot.as_ref().map(LoadedLogoSlot::as_asset);
+    let port_asset = port_slot.as_ref().map(LoadedLogoSlot::as_asset);
+
+    let mut details = Vec::new();
+    for tpl_path in iter_template_xlsx_files(ssm_root) {
+        if has_company_details {
+            sync_company_setup_sheet(&tpl_path, &setup_fields).map_err(|e| {
+                format!(
+                    "Failed to sync Company Setup in template {}: {e}",
+                    tpl_path.display()
+                )
+            })?;
+        }
+        if let Some(entry) =
+            sync_template_logos_smart(&tpl_path, land_asset.as_ref(), port_asset.as_ref()).map_err(
+                |e| {
+                    format!(
+                        "Failed to smart-fit logo in template {}: {e}",
+                        tpl_path.display()
+                    )
+                },
+            )?
+        {
+            details.push(entry);
+        }
+    }
+    Ok(details)
+}
+
+fn build_company_logo_result(
+    ssm_root: &Path,
+    profile: &CompanyProfileDto,
+    uploaded_variant: Option<String>,
+    sync_details: Vec<TemplateLogoSyncEntry>,
+) -> CompanyLogoResult {
+    let (land_slot, port_slot) = load_active_logo_slots(ssm_root, profile);
+    let land_info = land_slot.as_ref().map(LoadedLogoSlot::to_info);
+    let port_info = port_slot.as_ref().map(LoadedLogoSlot::to_info);
+
+    // Primary avatar prefers Square/Portrait (1:1) for top-left sidebar badge, else Landscape
+    let primary = port_info.as_ref().or(land_info.as_ref());
+    let has_logo = primary.is_some();
+    let logo_path = primary.map(|p| p.path.clone());
+    let data_url = primary.map(|p| p.data_url.clone());
+    let templates_synced = sync_details.len();
+
+    CompanyLogoResult {
+        has_logo,
+        logo_path,
+        data_url,
+        landscape: land_info,
+        portrait: port_info,
+        uploaded_variant,
+        templates_synced,
+        template_sync_details: sync_details,
+    }
+}
+
 fn read_active_logo_bytes(ssm_root: &Path, logo_path: Option<&str>) -> Option<Vec<u8>> {
     let rel = logo_path.map(str::trim).filter(|s| !s.is_empty())?;
     let full = ssm_root.join(rel);
@@ -276,30 +503,6 @@ fn read_active_logo_bytes(ssm_root: &Path, logo_path: Option<&str>) -> Option<Ve
         return None;
     }
     fs::read(&full).ok().filter(|bytes| !bytes.is_empty())
-}
-
-fn sync_logo_to_all_templates(ssm_root: &Path, logo_bytes: Option<&[u8]>) -> Result<(), String> {
-    for tpl_path in iter_template_xlsx_files(ssm_root) {
-        match logo_bytes.filter(|b| !b.is_empty()) {
-            Some(bytes) => {
-                replace_template_logo(&tpl_path, bytes).map_err(|e| {
-                    format!(
-                        "Failed to update logo in template {}: {e}",
-                        tpl_path.display()
-                    )
-                })?;
-            }
-            None => {
-                clear_template_logo(&tpl_path).map_err(|e| {
-                    format!(
-                        "Failed to clear logo in template {}: {e}",
-                        tpl_path.display()
-                    )
-                })?;
-            }
-        }
-    }
-    Ok(())
 }
 
 /// Seeds strictly neutral demo records (`Sample Client Sdn Bhd`, `client@example.com`,
@@ -570,15 +773,18 @@ pub fn save_company_setup_inner(
     // Handle optional inline logo removal or upload during setup save
     if input.remove_logo {
         let branding_dir = ssm_root.join("Database").join("branding");
-        clear_existing_branding_logos(&branding_dir);
+        clear_existing_branding_logos(&branding_dir, None);
         conn.execute(
-            "UPDATE company_profile SET logo_path = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = 1",
+            "UPDATE company_profile
+             SET logo_path = NULL, logo_landscape_path = NULL, logo_portrait_path = NULL,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = 1",
             [],
         )
-        .map_err(|e| format!("Failed to clear company_profile.logo_path: {e}"))?;
+        .map_err(|e| format!("Failed to clear company_profile logo paths: {e}"))?;
     } else if let Some(ref b64) = input.logo_base64 {
         if !b64.trim().is_empty() {
-            store_logo_file_and_db(ssm_root, conn, "company_logo.png", b64)?;
+            store_logo_file_and_db(ssm_root, conn, "company_logo.png", b64, None)?;
         }
     }
 
@@ -595,43 +801,10 @@ pub fn save_company_setup_inner(
         }
     }
 
-    let profile = get_company_profile_inner(conn)?;
+    // Propagate updated company details + smart dual logos (or clean empty state) to all templates
+    let _ = sync_all_templates_company_and_logos(ssm_root, conn, false)?;
 
-    // Propagate updated company details + active logo (or None when empty) to all templates
-    let setup_fields = CompanySetupFields {
-        company_name: profile.company_name.clone(),
-        ssm_reg_no: profile.ssm_reg_no.clone(),
-        address_line1: profile.address_line1.clone(),
-        address_line2: profile.address_line2.clone(),
-        address_line3: profile.address_line3.clone(),
-        correspondence_address: profile.correspondence_address.clone(),
-        phone: profile.phone.clone(),
-        email: profile.email.clone(),
-        signatory_name: profile.signatory_name.clone(),
-        signatory_title: profile.signatory_title.clone(),
-        signatory_contact: Some(profile.phone.clone()),
-        bank_name: profile.bank_name.clone(),
-        bank_account_no: profile.bank_account_no.clone(),
-        bank_account_name: profile.bank_account_name.clone(),
-        default_qt_days: Some(profile.default_qt_days),
-        default_inv_days: Some(profile.default_inv_days),
-        default_lo_days: Some(profile.default_lo_days),
-        default_so_days: Some(profile.default_so_days),
-    };
-    let logo_bytes = read_active_logo_bytes(ssm_root, profile.logo_path.as_deref());
-
-    for tpl_path in iter_template_xlsx_files(ssm_root) {
-        sync_company_to_template_xlsx(&tpl_path, &setup_fields, logo_bytes.as_deref()).map_err(
-            |e| {
-                format!(
-                    "Failed to sync company details/logo in template {}: {e}",
-                    tpl_path.display()
-                )
-            },
-        )?;
-    }
-
-    Ok(profile)
+    get_company_profile_inner(conn)
 }
 
 /// Concise alias for `save_company_setup_inner`.
@@ -644,13 +817,22 @@ pub fn save_company_setup(
     save_company_setup_inner(ssm_root, conn, input)
 }
 
-fn clear_existing_branding_logos(branding_dir: &Path) {
+fn clear_existing_branding_logos(branding_dir: &Path, slot: Option<&str>) {
     if let Ok(entries) = fs::read_dir(branding_dir) {
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_file() {
                 if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
-                    if name.starts_with("company_logo.") {
+                    let should_remove = match slot {
+                        Some("landscape") => name.starts_with("company_logo_landscape."),
+                        Some("portrait") => name.starts_with("company_logo_portrait."),
+                        _ => {
+                            name.starts_with("company_logo.")
+                                || name.starts_with("company_logo_landscape.")
+                                || name.starts_with("company_logo_portrait.")
+                        }
+                    };
+                    if should_remove {
                         let _ = fs::remove_file(path);
                     }
                 }
@@ -659,12 +841,26 @@ fn clear_existing_branding_logos(branding_dir: &Path) {
     }
 }
 
+fn sync_legacy_logo_path_column(conn: &Connection) -> Result<(), String> {
+    // Prefer portrait/square (1:1) for sidebar avatar when present, else landscape
+    conn.execute(
+        "UPDATE company_profile
+         SET logo_path = COALESCE(logo_portrait_path, logo_landscape_path),
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = 1",
+        [],
+    )
+    .map_err(|e| format!("Failed to sync company_profile.logo_path: {e}"))?;
+    Ok(())
+}
+
 fn store_logo_file_and_db(
     ssm_root: &Path,
     conn: &Connection,
     filename: &str,
     base64_data: &str,
-) -> Result<(Vec<u8>, String, &'static str), String> {
+    requested_slot: Option<&str>,
+) -> Result<(&'static str, String), String> {
     let cleaned_b64 = strip_base64_prefix(base64_data);
     if cleaned_b64.is_empty() {
         return Err("Logo image payload is empty.".to_string());
@@ -684,52 +880,89 @@ fn store_logo_file_and_db(
         ));
     }
 
-    let (ext, mime) = detect_image_format(&bytes).ok_or_else(|| {
+    let (ext, _mime) = detect_image_format(&bytes).ok_or_else(|| {
         format!(
-            "Unsupported image format for '{filename}'. Please upload a valid PNG, JPEG, or WEBP image."
+            "Unsupported image format for '{filename}'. Please upload a valid PNG, JPEG, WEBP, or SVG image."
         )
     })?;
+
+    let target_slot: &'static str = match requested_slot
+        .map(str::trim)
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("landscape") => "landscape",
+        Some("portrait") | Some("square") => "portrait",
+        _ => {
+            if let Some((w, h)) = parse_image_dimensions(&bytes) {
+                detect_logo_orientation(w, h)
+            } else {
+                "landscape"
+            }
+        }
+    };
 
     let branding_dir = ssm_root.join("Database").join("branding");
     fs::create_dir_all(&branding_dir)
         .map_err(|e| format!("Failed to create branding directory: {e}"))?;
 
-    clear_existing_branding_logos(&branding_dir);
+    clear_existing_branding_logos(&branding_dir, Some(target_slot));
 
-    let dest_name = format!("company_logo.{ext}");
+    let dest_name = format!("company_logo_{target_slot}.{ext}");
     let dest_path = branding_dir.join(&dest_name);
     fs::write(&dest_path, &bytes)
         .map_err(|e| format!("Failed to write logo file {}: {e}", dest_path.display()))?;
 
     let rel_path = format!("Database/branding/{dest_name}");
-    conn.execute(
-        "UPDATE company_profile SET logo_path = ?1, updated_at = CURRENT_TIMESTAMP WHERE id = 1",
-        params![rel_path],
-    )
-    .map_err(|e| format!("Failed to save company_profile.logo_path: {e}"))?;
+    let col = if target_slot == "landscape" {
+        "logo_landscape_path"
+    } else {
+        "logo_portrait_path"
+    };
+    let sql = format!(
+        "UPDATE company_profile SET {col} = ?1, updated_at = CURRENT_TIMESTAMP WHERE id = 1"
+    );
+    conn.execute(&sql, params![rel_path])
+        .map_err(|e| format!("Failed to save company_profile.{col}: {e}"))?;
+    sync_legacy_logo_path_column(conn)?;
 
-    Ok((bytes, rel_path, mime))
+    Ok((target_slot, rel_path))
 }
 
-/// Validates and stores a company logo under `<ssm_root>/Database/branding/company_logo.<ext>`,
-/// updates `company_profile.logo_path`, and embeds the logo into all `.xlsx` templates.
+/// Validates and stores a company logo into the landscape (`width/height > 1.15`) or
+/// square/portrait (`width/height <= 1.15`) slot (auto-detected unless `slot` is specified),
+/// ensures all 6 master templates exist, syncs `Company Setup` tabs, and applies proportional
+/// smart-fit logo embedding across every template immediately.
+pub fn upload_company_logo_variant_inner(
+    ssm_root: &Path,
+    conn: &Connection,
+    filename: &str,
+    base64_data: &str,
+    slot: Option<&str>,
+) -> Result<CompanyLogoResult, String> {
+    ensure_company_profile_columns(conn)?;
+
+    let (target_slot, _rel_path) =
+        store_logo_file_and_db(ssm_root, conn, filename, base64_data, slot)?;
+    let sync_details = sync_all_templates_company_and_logos(ssm_root, conn, true)?;
+    let profile = get_company_profile_inner(conn)?;
+
+    Ok(build_company_logo_result(
+        ssm_root,
+        &profile,
+        Some(target_slot.to_string()),
+        sync_details,
+    ))
+}
+
+/// Backwards-compatible wrapper that auto-classifies the uploaded logo by aspect ratio.
 pub fn upload_company_logo_inner(
     ssm_root: &Path,
     conn: &Connection,
     filename: &str,
     base64_data: &str,
 ) -> Result<CompanyLogoResult, String> {
-    ensure_company_profile_columns(conn)?;
-
-    let (bytes, rel_path, mime) = store_logo_file_and_db(ssm_root, conn, filename, base64_data)?;
-    sync_logo_to_all_templates(ssm_root, Some(&bytes))?;
-
-    let data_url = format!("data:{mime};base64,{}", BASE64_STANDARD.encode(&bytes));
-    Ok(CompanyLogoResult {
-        has_logo: true,
-        logo_path: Some(rel_path),
-        data_url: Some(data_url),
-    })
+    upload_company_logo_variant_inner(ssm_root, conn, filename, base64_data, None)
 }
 
 /// Concise alias for `upload_company_logo_inner`.
@@ -743,31 +976,71 @@ pub fn upload_company_logo(
     upload_company_logo_inner(ssm_root, conn, filename, base64_bytes)
 }
 
-/// Removes the stored company logo from disk and SQLite, and clears embedded logos from all
-/// `.xlsx` templates (leaving `xl/media/` empty on clean templates or restoring a 1x1 transparent
-/// PNG placeholder on legacy `richData` templates).
+/// Removes one specific logo slot (`"landscape"` or `"portrait"`) or all logos (`None`/`"all"`),
+/// immediately re-syncs all templates (falling back to the remaining logo if one still exists,
+/// or cleanly clearing drawings & restoring `"COMPANY LOGO"` text when empty).
+pub fn remove_company_logo_variant_inner(
+    ssm_root: &Path,
+    conn: &Connection,
+    slot: Option<&str>,
+) -> Result<CompanyLogoResult, String> {
+    ensure_company_profile_columns(conn)?;
+
+    let norm_slot = match slot.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
+        Some("landscape") => Some("landscape"),
+        Some("portrait") | Some("square") => Some("portrait"),
+        _ => None,
+    };
+
+    let branding_dir = ssm_root.join("Database").join("branding");
+    clear_existing_branding_logos(&branding_dir, norm_slot);
+
+    match norm_slot {
+        Some("landscape") => {
+            conn.execute(
+                "UPDATE company_profile SET logo_landscape_path = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = 1",
+                [],
+            )
+            .map_err(|e| format!("Failed to clear company_profile.logo_landscape_path: {e}"))?;
+        }
+        Some("portrait") => {
+            conn.execute(
+                "UPDATE company_profile SET logo_portrait_path = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = 1",
+                [],
+            )
+            .map_err(|e| format!("Failed to clear company_profile.logo_portrait_path: {e}"))?;
+        }
+        _ => {
+            conn.execute(
+                "UPDATE company_profile
+                 SET logo_path = NULL, logo_landscape_path = NULL, logo_portrait_path = NULL,
+                     updated_at = CURRENT_TIMESTAMP
+                 WHERE id = 1",
+                [],
+            )
+            .map_err(|e| format!("Failed to clear company_profile logo paths: {e}"))?;
+        }
+    }
+    sync_legacy_logo_path_column(conn)?;
+
+    let sync_details = sync_all_templates_company_and_logos(ssm_root, conn, false)?;
+    let profile = get_company_profile_inner(conn)?;
+
+    Ok(build_company_logo_result(
+        ssm_root,
+        &profile,
+        None,
+        sync_details,
+    ))
+}
+
+/// Removes all stored company logos from disk and SQLite and clears embedded logos from all
+/// `.xlsx` templates cleanly.
 pub fn remove_company_logo_inner(
     ssm_root: &Path,
     conn: &Connection,
 ) -> Result<CompanyLogoResult, String> {
-    ensure_company_profile_columns(conn)?;
-
-    let branding_dir = ssm_root.join("Database").join("branding");
-    clear_existing_branding_logos(&branding_dir);
-
-    conn.execute(
-        "UPDATE company_profile SET logo_path = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = 1",
-        [],
-    )
-    .map_err(|e| format!("Failed to clear company_profile.logo_path: {e}"))?;
-
-    sync_logo_to_all_templates(ssm_root, None)?;
-
-    Ok(CompanyLogoResult {
-        has_logo: false,
-        logo_path: None,
-        data_url: None,
-    })
+    remove_company_logo_variant_inner(ssm_root, conn, None)
 }
 
 /// Concise alias for `remove_company_logo_inner`.
@@ -779,54 +1052,25 @@ pub fn remove_company_logo(
     remove_company_logo_inner(ssm_root, conn)
 }
 
-/// Returns the company logo as a `data:image/<mime>;base64,...` URL if configured and present on
-/// disk, or `Ok(None)` otherwise (empty by default).
+/// Returns both logo slots (landscape + portrait/square) with detected dimensions, aspect ratios,
+/// and base64 data URLs.
+pub fn get_company_logos_inner(
+    ssm_root: &Path,
+    conn: &Connection,
+) -> Result<CompanyLogoResult, String> {
+    ensure_company_profile_columns(conn)?;
+    let profile = get_company_profile_inner(conn)?;
+    Ok(build_company_logo_result(ssm_root, &profile, None, Vec::new()))
+}
+
+/// Returns the primary company logo as a `data:image/<mime>;base64,...` URL (preferring the 1:1
+/// square/portrait logo for the sidebar avatar when available, else landscape) or `Ok(None)`.
 pub fn get_company_logo_data_url_inner(
     ssm_root: &Path,
     conn: &Connection,
 ) -> Result<Option<String>, String> {
-    ensure_company_profile_columns(conn)?;
-
-    let logo_path: Option<String> = conn
-        .query_row(
-            "SELECT logo_path FROM company_profile WHERE id = 1",
-            [],
-            |r| r.get(0),
-        )
-        .map_err(|e| format!("Failed to query company_profile.logo_path: {e}"))?;
-
-    let Some(rel) = logo_path.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) else {
-        return Ok(None);
-    };
-
-    let full_path = ssm_root.join(&rel);
-    if !full_path.is_file() {
-        return Ok(None);
-    }
-
-    let bytes = fs::read(&full_path)
-        .map_err(|e| format!("Failed to read logo file {}: {e}", full_path.display()))?;
-    if bytes.is_empty() {
-        return Ok(None);
-    }
-
-    let mime = detect_image_format(&bytes)
-        .map(|(_, m)| m)
-        .unwrap_or_else(|| {
-            let lower = rel.to_ascii_lowercase();
-            if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
-                "image/jpeg"
-            } else if lower.ends_with(".webp") {
-                "image/webp"
-            } else {
-                "image/png"
-            }
-        });
-
-    Ok(Some(format!(
-        "data:{mime};base64,{}",
-        BASE64_STANDARD.encode(&bytes)
-    )))
+    let logos = get_company_logos_inner(ssm_root, conn)?;
+    Ok(logos.data_url)
 }
 
 /// Concise alias for `get_company_logo_data_url_inner`.
@@ -969,7 +1213,7 @@ mod tests {
         let bad_b64 = BASE64_STANDARD.encode(b"not-an-image-at-all");
         assert!(upload_company_logo_inner(&tmp_root, &conn, "bad.png", &bad_b64).is_err());
 
-        // Upload valid PNG with data URI prefix -> embeds into clean logo-free template
+        // Upload valid 1x1 PNG (auto-classifies as portrait/square <= 1.15) -> embeds into clean template
         let valid_b64 = format!(
             "data:image/png;base64,{}",
             BASE64_STANDARD.encode(TRANSPARENT_1X1_PNG)
@@ -977,10 +1221,14 @@ mod tests {
         let uploaded =
             upload_company_logo_inner(&tmp_root, &conn, "acme_logo.png", &valid_b64).unwrap();
         assert!(uploaded.has_logo);
+        assert_eq!(uploaded.uploaded_variant.as_deref(), Some("portrait"));
         assert_eq!(
             uploaded.logo_path.as_deref(),
-            Some("Database/branding/company_logo.png")
+            Some("Database/branding/company_logo_portrait.png")
         );
+        assert!(uploaded.portrait.is_some());
+        assert!(uploaded.landscape.is_none());
+        assert!(uploaded.templates_synced >= 1);
         assert!(uploaded
             .data_url
             .as_deref()
@@ -998,32 +1246,56 @@ mod tests {
             assert_eq!(img_bytes.as_slice(), TRANSPARENT_1X1_PNG);
         }
 
-        // Upload JPEG -> replaces old PNG cleanly
-        let jpeg_bytes = vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, b'J', b'F', b'I', b'F'];
-        let jpg_b64 = BASE64_STANDARD.encode(&jpeg_bytes);
-        let uploaded_jpg =
-            upload_company_logo_inner(&tmp_root, &conn, "logo.jpg", &jpg_b64).unwrap();
+        // Upload wide landscape JPEG (1600x400) -> auto-routes to landscape slot alongside portrait!
+        let mut land_png = TRANSPARENT_1X1_PNG.to_vec();
+        land_png[16..20].copy_from_slice(&1600u32.to_be_bytes());
+        land_png[20..24].copy_from_slice(&400u32.to_be_bytes());
+        let land_b64 = BASE64_STANDARD.encode(&land_png);
+        let uploaded_land =
+            upload_company_logo_inner(&tmp_root, &conn, "wide_logo.png", &land_b64).unwrap();
+        assert_eq!(uploaded_land.uploaded_variant.as_deref(), Some("landscape"));
+        assert!(uploaded_land.landscape.is_some());
+        assert!(uploaded_land.portrait.is_some());
+        // Sidebar avatar prefers 1:1 square/portrait when both are uploaded
         assert_eq!(
-            uploaded_jpg.logo_path.as_deref(),
-            Some("Database/branding/company_logo.jpg")
+            uploaded_land.logo_path.as_deref(),
+            Some("Database/branding/company_logo_portrait.png")
         );
-        assert!(!tmp_root
-            .join("Database/branding/company_logo.png")
-            .exists());
         assert!(tmp_root
-            .join("Database/branding/company_logo.jpg")
+            .join("Database/branding/company_logo_landscape.png")
             .is_file());
 
-        // Data URL returns JPEG mime
-        let fetched = get_company_logo_data_url_inner(&tmp_root, &conn)
-            .unwrap()
-            .unwrap();
-        assert!(fetched.starts_with("data:image/jpeg;base64,"));
+        // Verify Claim_Form_Template.xlsx was auto-ensured & got mixed smart fit (Summary=landscape, Details=portrait)
+        let claim_entry = uploaded_land
+            .template_sync_details
+            .iter()
+            .find(|t| t.filename == "Claim_Form_Template.xlsx")
+            .expect("Claim_Form_Template.xlsx must be synced automatically");
+        assert_eq!(claim_entry.chosen_variant, "mixed");
 
-        // Remove logo -> deletes file and cleans injected drawing/media from clean template
+        // Remove portrait slot only -> falls back to landscape across all templates & sidebar avatar!
+        let after_rm_port =
+            remove_company_logo_variant_inner(&tmp_root, &conn, Some("portrait")).unwrap();
+        assert!(after_rm_port.has_logo);
+        assert!(after_rm_port.portrait.is_none());
+        assert!(after_rm_port.landscape.is_some());
+        assert_eq!(
+            after_rm_port.logo_path.as_deref(),
+            Some("Database/branding/company_logo_landscape.png")
+        );
+        let claim_after_rm = after_rm_port
+            .template_sync_details
+            .iter()
+            .find(|t| t.filename == "Claim_Form_Template.xlsx")
+            .unwrap();
+        assert_eq!(claim_after_rm.chosen_variant, "landscape");
+
+        // Remove all logos -> deletes files and cleans injected drawings/media from templates
         let removed = remove_company_logo_inner(&tmp_root, &conn).unwrap();
         assert!(!removed.has_logo);
         assert!(removed.logo_path.is_none());
+        assert!(removed.landscape.is_none());
+        assert!(removed.portrait.is_none());
         assert!(get_company_logo_data_url_inner(&tmp_root, &conn)
             .unwrap()
             .is_none());

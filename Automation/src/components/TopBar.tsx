@@ -24,8 +24,8 @@ export interface TopBarProps {
 }
 
 const XLSX_STUDIO_META = {
-  title: "XLSX Studio",
-  subtitle: "In-app spreadsheet editor, direct Excel launch & database sync",
+  title: "GridCraft Spreadsheet Studio",
+  subtitle: "Powered by GridCraft architecture (MIT/Apache-2.0), direct Excel launch & SQLite sync",
 };
 
 const SECTION_META: Record<TopBarSectionId, { title: string; subtitle: string }> = {
@@ -35,7 +35,15 @@ const SECTION_META: Record<TopBarSectionId, { title: string; subtitle: string }>
   },
   filings: {
     title: "Business Filings",
-    subtitle: "Linked Excel templates (QT, INV, LO, SO Itemized & SO Package)",
+    subtitle: "Linked Excel templates (QT, INV, LO, SO Itemized, SO Package & Claim Form)",
+  },
+  claims: {
+    title: "Expense Claims & PDF Tally",
+    subtitle: "Auto-detect submitted claim_form.pdf, verify math tallies & post to LHDN TCC",
+  },
+  warehouse: {
+    title: "Warehouse & Stock Inventory",
+    subtitle: "Components, materials, photos, Batch tracking, Perishable Mfg/Exp & Serial S/N",
   },
   "xlsx-studio": XLSX_STUDIO_META,
   xlsx_studio: XLSX_STUDIO_META,

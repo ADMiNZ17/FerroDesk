@@ -1,12 +1,15 @@
 mod ai;
 mod ai_backends;
 mod chatbot;
+mod claims;
 mod commands;
 mod company;
 mod cuda_runtime;
 mod db;
 mod excel;
+mod gridcraft_engine;
 mod hardware;
+mod inventory;
 mod npu;
 mod phase3;
 mod workspace;
@@ -18,7 +21,9 @@ pub fn run() {
         .setup(|_app| {
             let ssm_root = workspace::resolve_ssm_root();
             let _ = workspace::ensure_workspace_dirs(&ssm_root);
-            db::init_database(&ssm_root)?;
+            let _ = claims::ensure_claim_template_exists(&ssm_root);
+            let conn = db::init_database(&ssm_root)?;
+            let _ = claims::sync_all_claims_to_documents(&conn, &ssm_root);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -37,6 +42,7 @@ pub fn run() {
             commands::sync_workspace_database,
             commands::export_document_pdf,
             commands::open_workspace_file,
+            commands::open_external_url,
             commands::create_cashflow_entry,
             commands::attach_cashflow_receipt,
             commands::toggle_cashflow_reconciled,
@@ -77,13 +83,35 @@ pub fn run() {
             commands::save_company_setup,
             commands::upload_company_logo,
             commands::remove_company_logo,
+            commands::get_company_logos,
             commands::get_company_logo_data_url,
             commands::list_xlsx_files,
             commands::read_xlsx_workbook,
             commands::save_xlsx_edits,
+            commands::save_xlsx_images,
             commands::create_xlsx_file,
             commands::import_xlsx_file,
-            commands::sync_xlsx_to_database
+            commands::sync_xlsx_to_database,
+            commands::add_xlsx_sheet,
+            commands::gridcraft_get_meta,
+            commands::gridcraft_evaluate_workbook,
+            commands::gridcraft_fill_down,
+            commands::list_expense_claims,
+            commands::get_expense_claim_detail,
+            commands::scan_claim_pdfs,
+            commands::submit_claim_pdf,
+            commands::create_expense_claim,
+            commands::approve_expense_claim,
+            commands::delete_expense_claim,
+            commands::ensure_claim_template,
+            commands::list_inventory_items,
+            commands::get_warehouse_summary,
+            commands::get_inventory_item_detail,
+            commands::save_inventory_item,
+            commands::record_stock_movement,
+            commands::upload_inventory_image,
+            commands::get_inventory_image_data_url,
+            commands::delete_inventory_item
         ])
         .build(tauri::generate_context!())
         .expect("error while building FerroDesk")

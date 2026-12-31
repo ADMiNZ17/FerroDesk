@@ -29,12 +29,18 @@ This file documents hard-won frontend lessons and invariants for `Automation/src
 
 - In `Automation/src/components/BusinessChatPanel.tsx`, the 10-second Auto-Send countdown **must** cancel immediately (`cancelAutoSendForManualEdit`) whenever the user manually edits the input draft. Never re-arm the timer on keystrokes while the user is revising text.
 
-## Hybrid XLSX Studio Prop Contract
+## Built-In GridCraft Studio (`GridCraftView.tsx`) & Image Handling (`v1.3.0`)
 
-- Plain value edits send `formula: null` and `value` as typed (`""` clears the cell).
-- Formula edits send `formula` **without** the leading `=` (raw OOXML `<f>` text, e.g., `"SUM(F15:F30)"`) and `value: ""`.
-- Edits targeting multiple sheets in the same workbook may be batched in a single save call.
-- Always surface explicit **Open in Excel / LibreOffice** and **Reload & Sync** actions alongside the in-app grid so users can seamlessly switch between quick edits and native desktop Excel features.
+- Navigation replaces the `XLSX Studio` label with **`GridCraft`** (keeping `xlsx_studio` route compatibility): Light Excel-paper default + 1-click Dark/Light toggle, full **9-tab Ribbon** (0 dead buttons), Name Box, Formula Bar (`Tab`/`Enter` commit-and-move), bottom Excel-style worksheet tabs, native 50–200% zoom scaling with glued sticky headers & Freeze Panes, Excel right-click context menu, Find & Replace, Format Painter, Data Validation, and Direct Open in Excel/LibreOffice + Reload/Sync to SQLite.
+- **Image Rendering, Paste & Toggle**: Renders both native Excel 365 **`"in_cell"` RichData** (centered `object-contain`, Formula Bar `[img]` chip, never raw `#VALUE!`) and **`"over_cells"` DrawingML** images (drag-to-move + resize handles). Supports `Ctrl+V` clipboard image paste, `Insert → Picture`, and the floating **`Place in Cell` ↔ `Place over Cells`** toggle button.
+- **Required Attribution:** Always display the visible **`Powered by GridCraft`** pill with hover card & clickable external links (`https://getartcraft.com/apps/gridcraft` and `https://craft.wiki/apps/gridcraft/overview/`) via the allowlisted `open_external_url` Tauri command (dual-licensed MIT OR Apache-2.0 by ArtCraft / `storytold/gridcraft`).
+- Plain value edits send `formula: null` and `value` as typed (`""` clears the cell). Formula edits send `formula` **without** the leading `=` (raw OOXML `<f>` text) and `value: ""`.
+
+## Expense Claims, Smart Dual-Logo & Warehouse Inventory (`v1.2.0`)
+
+- **`ExpenseClaimsView.tsx`**: Option C 4-KPI strip + `claim_form.pdf` drag-and-drop dropzone + `Scan Claims/` button + Option B split table & live right-hand PDF Auto-Tally Inspector (`VERIFIED_MATCH` / `MISMATCH_FLAGGED`) + two-way live sync of `SUBMITTED` claims into Document Filing Records.
+- **Smart Dual-Logo (`OnboardingWizard.tsx` / `SettingsView.tsx`)**: Landscape (`>1.15:1`) and Square/Portrait (`≤1.15:1`) upload slots with automatic aspect-ratio detection, instant `Company Setup` + template auto-sync, and clean removal restoring `"COMPANY LOGO"` boxes.
+- **`WarehouseView.tsx`**: Option C 4-KPI strip + Card/Table toggle + Add/Edit modal with manual picture upload (`Database/inventory_images/`) and conditional toggles for `Batch` (`batch_number`), `Perishable` (`manufacture_date` + `expired_date` FEFO 30-day alerts), and `Serialized (S/N)` (`inventory_serials`). Integrated directly into `FilingBuilderModal.tsx` via **Pick from Warehouse**.
 
 ## Splash, Onboarding & Release Notes
 

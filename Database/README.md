@@ -7,6 +7,8 @@ This folder stores the local SQLite database, ANSI-portable SQL migrations, auto
 - `migrations/` — ANSI-portable SQL migrations compatible with both **SQLite** (local) and **PostgreSQL** (server/cloud).
 - `backups/` — Scheduled or pre-restore snapshots kept before major filings or migrations.
 - `receipts/` — Attached supplier bills, payment proofs, bank transfer slips, and LHDN acknowledgments organized by tax year (`receipts/2026/...`) for 7-year Malaysian LHDN audit retention.
+- `claims_archive/` — Archived `claim_form.pdf` submissions verified by FerroDesk's Expense Claims auto-tally engine (`expense_claims` & `expense_claim_items` tables).
+- `inventory_images/` — Manually uploaded component/material pictures for the Warehouse & Stock Inventory module (`inventory_items`, `inventory_serials`, `inventory_movements`, `app_sequences` tables).
 
 ## Porting from Local SQLite to Server PostgreSQL (Supabase / Neon / VPS)
 Because the database schema uses portable SQL types (`INTEGER` sen amounts, ISO-8601 dates, standard `CHECK` constraints, and no SQLite-only pragmas in schema DDL):

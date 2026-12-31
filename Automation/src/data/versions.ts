@@ -22,7 +22,7 @@ export interface ReleaseEntry {
   fixes_qos: string[];
 }
 
-export const CURRENT_APP_VERSION = "1.1.1";
+export const CURRENT_APP_VERSION = "1.3.0";
 
 export const VERSION_SCHEME_FORMULA = "v[Framework].[MajorUI].[FixQoS]";
 
@@ -54,6 +54,61 @@ export const VERSION_SCHEME_LEGEND: VersionSchemeDigit[] = [
 ];
 
 export const APP_RELEASES: ReleaseEntry[] = [
+  {
+    version: "1.3.0",
+    date: "2027-01-01",
+    title:
+      "FerroDesk v1.3.0 — GridCraft 90% Excel Parity, Native Excel 365 Place-in-Cell Logos & Hybrid A4 Overflow Claims",
+    stage:
+      "Dual-Framework Release — AMD Lemonade + NVIDIA CUDA (Ferrodesk_installation.exe & Ferrodesk-temporary.exe)",
+    status: "released",
+    summary:
+      "Major GridCraft & Claims upgrade delivering 90%+ Excel parity (9-tab Ribbon, 55+ formulas, native 50–200% zoom, image paste & Place-in-Cell/over-Cells toggle), native Excel 365 RichData Place-in-Cell Smart Dual-Logo auto-placement, and the 6-sheet Hybrid A4 Claim Form with live Filing sync — shipping both Ferrodesk_installation.exe and Ferrodesk-temporary.exe.",
+    frameworks: [
+      "Dual-Framework Windows binaries (--no-default-features --features ai-lemonade,ai-cuda): Ferrodesk_installation.exe (NSIS perMachine installer + Claims/ dir + embedded 2-mode Uninstall.exe) and Ferrodesk-temporary.exe (portable/direct-run)",
+      "6-sheet Hybrid A4 Templete/Claim_Form_Template.xlsx (Portrait Claim Summary & Company Setup, Landscape Travel & Mileage + auto-hiding/duplicating Cont., Allowances & Lodging, Misc & Purchases), configurable Mileage Rate (default RM 0.60/km), and two-way live sync of SUBMITTED claims into Document Filing Records (.xlsx + A4 PDF export)",
+      "Native Excel 365 \"Place in Cell\" RichData OOXML auto-placement (xl/metadata.xml, xl/richData/*, HasRichDataType=True, Shapes=0) paired with Smart Dual-Logo aspect-ratio engine (Landscape >1.15:1, Square/Portrait ≤1.15:1, SVG/WebP→PNG rasterization, per-sheet log-ratio matcher)",
+      "Upgraded GridCraft-compatible pure-Rust formula engine (55+ Excel functions, live cross-sheet recalc, cycle detection, Fill-Down shifter) crediting GridCraft by ArtCraft (storytold/gridcraft, MIT OR Apache-2.0)",
+    ],
+    ui_ux: [
+      "GridCraft Spreadsheet Studio (90%+ Excel parity): Light Excel-paper default + 1-click Dark/Light toggle, full 9-tab Ribbon (0 dead buttons), native 50–200% zoom scaling with glued sticky headers & Freeze Panes, Excel right-click context menu, Formula Bar Tab/Enter commit-and-move, Find & Replace, Format Painter, and Data Validation",
+      "GridCraft image rendering & Excel-style toggle: renders both \"Place in Cell\" RichData (with Formula Bar [img] chip) and \"Place over Cells\" DrawingML images (drag-to-move + resize handles), Ctrl+V clipboard image paste, Insert → Picture, and floating \"Place in Cell\" ↔ \"Place over Cells\" button",
+      "Smart Dual-Logo upload slots inside Company Setup & Onboarding with automatic aspect-ratio detection, instant template auto-sync, and clean logo removal restoring \"COMPANY LOGO\" boxes",
+    ],
+    fixes_qos: [
+      "0 Formula Audit errors on RichData \"Place in Cell\" image cells (vm attribute + #VALUE! properly recognized as embedded pictures)",
+      "All 6 master templates in Templete/ verified clean, blank, zero-PII, and empty of media/drawings/RichData",
+      "NSIS installer creates Claims/ directory; gitignored /temp/, Claims/, Database/inventory_images/, Database/claims_archive/, and compiled Uninstall.exe",
+      "0% idle GPU overhead preserved across all views",
+    ],
+  },
+  {
+    version: "1.2.0",
+    date: "2026-12-30",
+    title:
+      "FerroDesk v1.2.0 — Expense Claims PDF Auto-Tally, Initial Built-In GridCraft & Full Warehouse Suite",
+    stage:
+      "Internal Milestone — Claims, GridCraft & Warehouse Foundation (Dual AI AMD + NVIDIA)",
+    status: "released",
+    summary:
+      "Introduced Expense Claims PDF auto-tally verification & LHDN TCC posting, the initial pure-Rust GridCraft spreadsheet studio (MIT/Apache-2.0 attribution), and the full Warehouse & Stock Inventory suite with Batch, Perishable Mfg/Exp FEFO, and Serialized S/N tracking.",
+    frameworks: [
+      "Initial GridCraft-compatible pure-Rust formula evaluator, cross-sheet recalculator & fill-down shifter (crediting ArtCraft storytold/gridcraft, MIT OR Apache-2.0)",
+      "Pure-Rust FlateDecode PDF content-stream parser & deterministic integer-sen tally verifier for submitted claim_form.pdf files",
+      "6th linked workspace template: Templete/Claim_Form_Template.xlsx with automatic Company Setup sync",
+      "New SQLite tables: app_sequences, expense_claims, expense_claim_items, inventory_items, inventory_serials, and inventory_movements",
+    ],
+    ui_ux: [
+      "Hybrid A + B + C GridCraft Studio with multi-tab Ribbon, Name Box, Formula Bar, bottom Excel sheet tabs & visible/hover attribution links",
+      "Expense Claims view with Claims/ folder watcher, drag-and-drop PDF dropzone, KPI strip & live right-hand PDF Auto-Tally Inspector",
+      "Warehouse & Stock Inventory with Card/Table toggle, manual photo upload, Batch/Perishable/Serialized S/N flags, S/N registry, Stock In/Out history & Pick from Warehouse inside FilingBuilderModal",
+    ],
+    fixes_qos: [
+      "Fixed legacy claim workbook formula/range defects (no skipped first row, automatic mileage/toll columns, advance subtracted properly)",
+      "Added /temp/, Claims/, Database/inventory_images/, and Database/claims_archive/ to .gitignore",
+      "0% idle GPU overhead preserved across GridCraft, Expense Claims, and Warehouse views",
+    ],
+  },
   {
     version: "1.1.1",
     date: "2026-12-26",
@@ -111,15 +166,15 @@ export const APP_RELEASES: ReleaseEntry[] = [
     ],
   },
   {
-    version: "1.0.0",
+    version: "2.0.0",
     date: "Roadmap Preview",
     title:
-      "Unified Multi-Framework Distribution & Online Modular Resource Manifest",
+      "Unified 3-Vendor Distribution (OpenVINO + CUDA + Lemonade) & Online Modular Resource Manifest",
     stage:
-      "Planned Major Milestone — Merging OpenVINO + CUDA + Lemonade Online",
+      "Planned Major Milestone — Merging Intel OpenVINO + NVIDIA CUDA + AMD Lemonade Online",
     status: "roadmap",
     summary:
-      "Consolidates modular AI builds into a single FerroDesk installer with on-demand runtime downloads, direct Malaysia LHDN MyInvois integration, and optional encrypted sync.",
+      "Consolidates all three hardware AI backends into a single FerroDesk installer with on-demand runtime downloads, direct Malaysia LHDN MyInvois integration, and optional encrypted sync.",
     frameworks: [
       "Unified online modular resource manifest allowing one-click in-app installation of Intel OpenVINO, NVIDIA CUDA, or AMD Lemonade runtimes without separate builds",
       "Direct Malaysia LHDN MyInvois e-Invoice API submission, validation, and QR receipt archival",

@@ -43,6 +43,7 @@ const STATUS_OPTIONS_BY_TYPE: Record<string, string[]> = {
   LO: ["Draft", "Issued", "Delivered", "Completed", "Cancelled"],
   SO_ITEMIZED: ["Draft", "Scheduled", "In Progress", "Completed", "Cancelled"],
   SO_PACKAGE: ["Draft", "Scheduled", "In Progress", "Completed", "Cancelled"],
+  CLM: ["Submitted", "Approved", "Rejected"],
 };
 
 const STATUS_STYLES: Record<string, string> = {
@@ -53,6 +54,7 @@ const STATUS_STYLES: Record<string, string> = {
   "In Progress": "bg-amber-500/15 text-amber-600 dark:text-amber-300",
   Delivered: "bg-amber-500/15 text-amber-600 dark:text-amber-300",
   Draft: "bg-slate-500/15 text-[var(--text-secondary)]",
+  Submitted: "bg-sky-500/15 text-sky-600 dark:text-sky-300",
   Sent: "bg-sky-500/15 text-sky-600 dark:text-sky-300",
   Issued: "bg-sky-500/15 text-sky-600 dark:text-sky-300",
   Scheduled: "bg-sky-500/15 text-sky-600 dark:text-sky-300",
@@ -89,15 +91,7 @@ export const FilingsView: React.FC<FilingsViewProps> = ({
     }
   };
 
-  const handlePdfAction = async (doc: DocumentSummary) => {
-    if (doc.pdf_path) {
-      try {
-        await openWorkspaceFile(doc.pdf_path);
-      } catch (err) {
-        onNotify(err instanceof Error ? err.message : String(err), true);
-      }
-      return;
-    }
+  const handleExportPdf = async (doc: DocumentSummary) => {
     setExportingId(doc.id);
     try {
       const rel = await exportDocumentPdf(doc.id);
@@ -108,6 +102,18 @@ export const FilingsView: React.FC<FilingsViewProps> = ({
     } finally {
       setExportingId(null);
     }
+  };
+
+  const handlePdfAction = async (doc: DocumentSummary) => {
+    if (doc.pdf_path) {
+      try {
+        await openWorkspaceFile(doc.pdf_path);
+      } catch (err) {
+        onNotify(err instanceof Error ? err.message : String(err), true);
+      }
+      return;
+    }
+    await handleExportPdf(doc);
   };
 
   return (
@@ -198,12 +204,14 @@ export const FilingsView: React.FC<FilingsViewProps> = ({
                       onClick={() => onOpenBuilder(tpl.code as DocType)}
                       className="inline-flex items-center gap-1 font-semibold text-sky-500 hover:text-sky-400"
                     >
-                      New{" "}
+                      {tpl.code === "CLM" ? "Open Expense Claims" : "New "}
                       {tpl.code === "SO_ITEMIZED"
                         ? "SO (Item)"
                         : tpl.code === "SO_PACKAGE"
                           ? "SO (Pkg)"
-                          : tpl.code}
+                          : tpl.code === "CLM"
+                            ? ""
+                            : tpl.code}
                       <ArrowRight className="h-3 w-3" />
                     </button>
                   </div>
@@ -400,6 +408,19 @@ export const FilingsView: React.FC<FilingsViewProps> = ({
                               ? "PDF"
                               : "Export PDF"}
                         </button>
+
+                        {doc.doc_type === "CLM" && doc.pdf_path && doc.xlsx_path && (
+                          <button
+                            type="button"
+                            disabled={exportingId === doc.id}
+                            onClick={() => void handleExportPdf(doc)}
+                            className="inline-flex items-center gap-1 rounded-md bg-slate-500/15 px-2 py-1 text-[10px] font-semibold text-[var(--text-secondary)] hover:bg-rose-500/15 hover:text-rose-500 disabled:opacity-50"
+                            title="Re-export Claim A4 PDF from XLSX via Excel COM"
+                          >
+                            <FileDown className="h-3 w-3" />
+                            {exportingId === doc.id ? "..." : "Export PDF"}
+                          </button>
+                        )}
 
                         {doc.status === "Draft" && (
                           <button

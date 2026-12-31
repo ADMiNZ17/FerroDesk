@@ -36,6 +36,7 @@ import {
   hasRealNpu,
   resolveEffectiveFramework,
 } from "../lib/hardwareUi";
+import type { CompanyLogoResult, LogoSlotInfo, TemplateLogoSyncEntry } from "../types/app";
 
 export type PreferredLanguage = "EN" | "BM";
 
@@ -124,6 +125,7 @@ export interface OnboardingWizardProps {
   initialLogoDataUrl?: string | null;
   /** Backwards-compatible alias for initialLogoDataUrl. */
   logoDataUrl?: string | null;
+  companyLogos?: CompanyLogoResult | null;
   initialTheme?: "dark" | "light";
   initialLanguage?: PreferredLanguage;
   reducedMotion?: boolean;
@@ -132,8 +134,14 @@ export interface OnboardingWizardProps {
   onRestoreWorkspace: (sourcePath: string) => Promise<void | string>;
   onPickFolder?: () => Promise<string | null>;
   onChangeWorkspaceRoot?: (path: string) => Promise<void>;
-  onUploadLogo?: (filename: string, base64Data: string) => Promise<void>;
-  onRemoveLogo?: () => Promise<void>;
+  onUploadLogo?: (
+    filename: string,
+    base64Data: string,
+    slot?: "landscape" | "portrait" | "auto"
+  ) => Promise<CompanyLogoResult | void>;
+  onRemoveLogo?: (
+    slot?: "landscape" | "portrait" | "all"
+  ) => Promise<CompanyLogoResult | void>;
   onRescanHardware?: () => Promise<void>;
   onCancel?: () => void;
   onThemeChange?: (theme: "dark" | "light") => void;
@@ -194,7 +202,122 @@ const STEPS: { num: WizardStep; label: string; pillLabel: string }[] = [
 ];
 
 const MAX_LOGO_BYTES = 4 * 1024 * 1024;
-const ALLOWED_LOGO_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const ALLOWED_LOGO_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/svg+xml",
+]);
+
+/**
+ * Reads an image file (PNG, JPG, WebP, or SVG), measures natural pixel dimensions & aspect ratio,
+ * and converts SVG / WebP to crisp PNG via HTML5 <canvas> so Microsoft Excel 365 renders every
+ * logo with 100% compatibility and zero distortion.
+ */
+async function prepareLogoImageForUpload(file: File): Promise<{
+  filename: string;
+  dataUrl: string;
+  width: number;
+  height: number;
+  aspectRatio: number;
+  detectedSlot: "landscape" | "portrait";
+}> {
+  const isSvg =
+    file.type === "image/svg+xml" || /\.svg$/i.test(file.name);
+  const isWebp =
+    file.type === "image/webp" || /\.webp$/i.test(file.name);
+
+  const rawDataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("Could not read image file."));
+    };
+    reader.onerror = () => reject(new Error("Failed to read image file."));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("Could not decode image file."));
+    el.src = rawDataUrl;
+  });
+
+  let width = img.naturalWidth || img.width || 1024;
+  let height = img.naturalHeight || img.height || 1024;
+
+  // For SVG without explicit pixel width/height or tiny viewBox, rasterize crisply at >= 1024px
+  let outDataUrl = rawDataUrl;
+  let outName = file.name;
+  if (isSvg || isWebp) {
+    let targetW = width;
+    let targetH = height;
+    if (isSvg && Math.max(targetW, targetH) < 1024) {
+      const scale = 1024 / Math.max(targetW, targetH, 1);
+      targetW = Math.max(1, Math.round(targetW * scale));
+      targetH = Math.max(1, Math.round(targetH * scale));
+    }
+    targetW = Math.min(targetW, 2400);
+    targetH = Math.min(targetH, 2400);
+
+    const canvas = document.createElement("canvas");
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("Browser canvas unavailable for image conversion.");
+    }
+    ctx.clearRect(0, 0, targetW, targetH);
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+    outDataUrl = canvas.toDataURL("image/png");
+    width = targetW;
+    height = targetH;
+    outName = file.name.replace(/\.(svg|webp)$/i, ".png");
+  }
+
+  const aspectRatio = Math.round((width / Math.max(height, 1)) * 100) / 100;
+  const detectedSlot: "landscape" | "portrait" =
+    aspectRatio > 1.15 ? "landscape" : "portrait";
+
+  return {
+    filename: outName,
+    dataUrl: outDataUrl,
+    width,
+    height,
+    aspectRatio,
+    detectedSlot,
+  };
+}
+
+function summarizeTemplateSync(details: TemplateLogoSyncEntry[]): string {
+  if (details.length === 0) return "";
+  const shortName = (fn: string) =>
+    fn
+      .replace(/^ADMNZ_/i, "")
+      .replace(/_Template\.xlsx$/i, "")
+      .replace(/Quotation/i, "QT")
+      .replace(/Invoice/i, "INV")
+      .replace(/Local_Order/i, "LO")
+      .replace(/Service_Order_Itemized/i, "SO-Item")
+      .replace(/Service_Order_Package/i, "SO-Pkg")
+      .replace(/Claim_Form/i, "Claim");
+
+  const landNames: string[] = [];
+  const portNames: string[] = [];
+  const mixedNames: string[] = [];
+  for (const d of details) {
+    const label = shortName(d.filename);
+    if (d.chosen_variant === "landscape") landNames.push(label);
+    else if (d.chosen_variant === "portrait") portNames.push(label);
+    else if (d.chosen_variant === "mixed") mixedNames.push(label);
+  }
+  const parts: string[] = [`Synced ${details.length} template(s)`];
+  if (landNames.length > 0) parts.push(`Landscape → ${landNames.join("/")}`);
+  if (portNames.length > 0) parts.push(`Square/Portrait → ${portNames.join("/")}`);
+  if (mixedNames.length > 0) parts.push(`Smart Split → ${mixedNames.join("/")}`);
+  return parts.join(" • ");
+}
 
 function sanitizeDocPrefix(raw: string): string {
   return raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
@@ -252,6 +375,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   initialProfile,
   initialLogoDataUrl,
   logoDataUrl,
+  companyLogos,
   initialTheme = "dark",
   initialLanguage = "EN",
   reducedMotion = false,
@@ -298,21 +422,43 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     initialProfile?.correspondence_address ?? ""
   );
 
-  // Logo upload state (explicitly empty by default)
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  // Dual-logo upload state (Landscape > 1.15:1 + Square/Portrait <= 1.15:1, empty by default)
+  const autoFileInputRef = useRef<HTMLInputElement | null>(null);
+  const landscapeFileInputRef = useRef<HTMLInputElement | null>(null);
+  const portraitFileInputRef = useRef<HTMLInputElement | null>(null);
   const [localLogoDataUrl, setLocalLogoDataUrl] = useState<string | null>(
     externalLogoUrl
   );
   const [localLogoFilename, setLocalLogoFilename] = useState<string | null>(null);
-  const [logoDragging, setLogoDragging] = useState(false);
+  const [landscapeSlot, setLandscapeSlot] = useState<LogoSlotInfo | null>(
+    companyLogos?.landscape ?? null
+  );
+  const [portraitSlot, setPortraitSlot] = useState<LogoSlotInfo | null>(
+    companyLogos?.portrait ?? null
+  );
+  const [logoDraggingZone, setLogoDraggingZone] = useState<
+    null | "auto" | "landscape" | "portrait"
+  >(null);
   const [logoBusy, setLogoBusy] = useState(false);
   const [logoError, setLogoError] = useState<string | null>(null);
+  const [logoSyncBanner, setLogoSyncBanner] = useState<string | null>(null);
 
   useEffect(() => {
     setLocalLogoDataUrl(externalLogoUrl);
   }, [externalLogoUrl]);
 
-  const activeLogoDataUrl = onUploadLogo ? externalLogoUrl : localLogoDataUrl;
+  useEffect(() => {
+    if (companyLogos !== undefined) {
+      setLandscapeSlot(companyLogos?.landscape ?? null);
+      setPortraitSlot(companyLogos?.portrait ?? null);
+    }
+  }, [companyLogos]);
+
+  const activeLogoDataUrl =
+    portraitSlot?.data_url ??
+    landscapeSlot?.data_url ??
+    (onUploadLogo ? externalLogoUrl : localLogoDataUrl);
+  const hasAnyLogo = Boolean(landscapeSlot || portraitSlot || activeLogoDataUrl);
 
   // Step 2 fields
   const [lhdnTin, setLhdnTin] = useState(initialProfile?.lhdn_tin ?? "");
@@ -430,13 +576,16 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     if (stepError) setStepError(null);
   };
 
-  const handleLogoFile = async (file: File | undefined) => {
+  const handleLogoFile = async (
+    file: File | undefined,
+    requestedSlot: "auto" | "landscape" | "portrait" = "auto"
+  ) => {
     if (!file) return;
     setLogoError(null);
 
-    const extOk = /\.(png|jpe?g|webp)$/i.test(file.name);
+    const extOk = /\.(png|jpe?g|webp|svg)$/i.test(file.name);
     if (!ALLOWED_LOGO_TYPES.has(file.type) && !extOk) {
-      setLogoError("Please choose a PNG, JPG, or WebP image.");
+      setLogoError("Please choose a PNG, JPG, WebP, or SVG image.");
       return;
     }
     if (file.size > MAX_LOGO_BYTES) {
@@ -446,36 +595,81 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
     setLogoBusy(true);
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (typeof reader.result === "string") resolve(reader.result);
-          else reject(new Error("Could not read image file."));
-        };
-        reader.onerror = () => reject(new Error("Failed to read image file."));
-        reader.readAsDataURL(file);
-      });
-      setLocalLogoDataUrl(dataUrl);
-      setLocalLogoFilename(file.name);
+      const prepared = await prepareLogoImageForUpload(file);
+      const effectiveSlot =
+        requestedSlot === "auto" ? prepared.detectedSlot : requestedSlot;
+      setLocalLogoDataUrl(prepared.dataUrl);
+      setLocalLogoFilename(prepared.filename);
+
       if (onUploadLogo) {
-        await onUploadLogo(file.name, dataUrl);
+        const res = await onUploadLogo(
+          prepared.filename,
+          prepared.dataUrl,
+          effectiveSlot
+        );
+        if (res) {
+          setLandscapeSlot(res.landscape ?? null);
+          setPortraitSlot(res.portrait ?? null);
+          const summary = summarizeTemplateSync(res.template_sync_details ?? []);
+          setLogoSyncBanner(
+            summary ||
+              `Synced ${effectiveSlot === "portrait" ? "Square/Portrait" : "Landscape"} (${prepared.width}×${prepared.height}) to templates.`
+          );
+        }
+      } else {
+        const localSlot: LogoSlotInfo = {
+          variant: effectiveSlot,
+          path: prepared.filename,
+          data_url: prepared.dataUrl,
+          width: prepared.width,
+          height: prepared.height,
+          aspect_ratio: prepared.aspectRatio,
+        };
+        if (effectiveSlot === "landscape") setLandscapeSlot(localSlot);
+        else setPortraitSlot(localSlot);
+        setLogoSyncBanner(
+          `Detected ${prepared.width}×${prepared.height} (${prepared.aspectRatio.toFixed(2)}:1 ${effectiveSlot === "portrait" ? "Square/Portrait" : "Landscape"}).`
+        );
       }
     } catch (err) {
       setLogoError(extractErrorMessage(err));
     } finally {
       setLogoBusy(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      if (autoFileInputRef.current) autoFileInputRef.current.value = "";
+      if (landscapeFileInputRef.current) landscapeFileInputRef.current.value = "";
+      if (portraitFileInputRef.current) portraitFileInputRef.current.value = "";
     }
   };
 
-  const handleRemoveLogoClick = async () => {
+  const handleRemoveLogoClick = async (
+    slot: "landscape" | "portrait" | "all" = "all"
+  ) => {
     setLogoError(null);
     setLogoBusy(true);
     try {
-      setLocalLogoDataUrl(null);
-      setLocalLogoFilename(null);
+      if (slot === "all") {
+        setLocalLogoDataUrl(null);
+        setLocalLogoFilename(null);
+        setLandscapeSlot(null);
+        setPortraitSlot(null);
+      } else if (slot === "landscape") {
+        setLandscapeSlot(null);
+      } else {
+        setPortraitSlot(null);
+      }
+
       if (onRemoveLogo) {
-        await onRemoveLogo();
+        const res = await onRemoveLogo(slot);
+        if (res) {
+          setLandscapeSlot(res.landscape ?? null);
+          setPortraitSlot(res.portrait ?? null);
+          if (res.has_logo) {
+            const summary = summarizeTemplateSync(res.template_sync_details ?? []);
+            setLogoSyncBanner(summary || "Updated templates with remaining logo.");
+          } else {
+            setLogoSyncBanner("Cleared logos from all templates (placeholder restored).");
+          }
+        }
       }
     } catch (err) {
       setLogoError(extractErrorMessage(err));
@@ -1040,112 +1234,246 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 </div>
               </div>
 
-              {/* Right Column: Company Logo Upload Card (Explicitly Empty by Default) */}
-              <div className="surface-card flex flex-col justify-between rounded-2xl p-5">
+              {/* Right Column: Smart Dual-Logo Uploader (Auto Aspect-Ratio + Instant Template Sync) */}
+              <div className="surface-card flex flex-col justify-between rounded-2xl p-4">
                 <div>
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
-                      Company Logo
+                      Company Logos
                     </h2>
-                    <span className="rounded-full bg-[var(--bg-surface-elevated)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
-                      Empty by Default
+                    <span className="rounded-full bg-sky-500/12 px-2 py-0.5 text-[10px] font-semibold text-sky-600 dark:text-sky-300">
+                      {hasAnyLogo ? "Smart Fit Active" : "Empty by Default"}
                     </span>
                   </div>
-                  <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-muted)]">
-                    Starts completely empty — upload your own logo now or keep
-                    it blank and add one anytime in Settings.
+                  <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-muted)]">
+                    Upload 1 logo (fits all) or BOTH Landscape + 1:1 Square for automatic best-fit per template. PNG, JPG, WebP, SVG.
                   </p>
 
-                  {/* Dropzone / Preview */}
+                  {/* Auto-Detect Quick Drop Zone */}
                   <div
                     onDragOver={(e) => {
                       e.preventDefault();
-                      setLogoDragging(true);
+                      setLogoDraggingZone("auto");
                     }}
-                    onDragLeave={() => setLogoDragging(false)}
+                    onDragLeave={() => setLogoDraggingZone(null)}
                     onDrop={(e) => {
                       e.preventDefault();
-                      setLogoDragging(false);
-                      void handleLogoFile(e.dataTransfer.files?.[0]);
+                      setLogoDraggingZone(null);
+                      void handleLogoFile(e.dataTransfer.files?.[0], "auto");
                     }}
-                    className={`mt-4 flex min-h-44 flex-col items-center justify-center rounded-2xl border-2 border-dashed p-4 text-center transition-colors ${
-                      logoDragging
-                        ? "border-sky-500 bg-sky-500/10"
-                        : "border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/55"
+                    onClick={() => !logoBusy && autoFileInputRef.current?.click()}
+                    className={`mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed px-3 py-2 text-center transition-colors ${
+                      logoDraggingZone === "auto"
+                        ? "border-sky-500 bg-sky-500/12"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/55 hover:border-sky-500/50"
                     }`}
                   >
                     {logoBusy ? (
-                      <div className="flex flex-col items-center gap-2 text-xs text-[var(--text-secondary)]">
-                        <Loader2 className="h-6 w-6 animate-spin text-sky-500" />
-                        <span>Updating logo...</span>
-                      </div>
-                    ) : activeLogoDataUrl ? (
-                      <div className="flex flex-col items-center gap-3">
-                        <div className="flex h-28 w-44 items-center justify-center overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-white/95 p-2 shadow-sm dark:bg-slate-900/90">
-                          <img
-                            src={activeLogoDataUrl}
-                            alt="Uploaded company logo preview"
-                            className="max-h-full max-w-full object-contain"
-                          />
-                        </div>
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Logo ready for templates
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin text-sky-500" />
+                        <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                          Syncing logo &amp; templates...
                         </span>
-                      </div>
+                      </>
                     ) : (
-                      <div className="flex flex-col items-center gap-2">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--bg-surface)] text-[var(--text-muted)] ring-1 ring-[var(--border-subtle)]">
-                          <ImagePlus className="h-6 w-6" />
-                        </div>
-                        <p className="text-xs font-medium text-[var(--text-secondary)]">
-                          Drop logo image here
-                        </p>
-                        <p className="text-[10px] text-[var(--text-muted)]">
-                          PNG, JPG, or WebP • Max 4 MB
-                        </p>
-                      </div>
+                      <>
+                        <ImagePlus className="h-4 w-4 text-sky-500" />
+                        <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                          Quick Drop or Click (Auto-Detects Ratio)
+                        </span>
+                      </>
                     )}
                   </div>
 
+                  {/* Dual Slots: Landscape (> 1.15:1) & Square / Portrait (<= 1.15:1) */}
+                  <div className="mt-3 space-y-2.5">
+                    {/* Slot 1: Landscape Logo */}
+                    <div
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setLogoDraggingZone("landscape");
+                      }}
+                      onDragLeave={() => setLogoDraggingZone(null)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setLogoDraggingZone(null);
+                        void handleLogoFile(e.dataTransfer.files?.[0], "landscape");
+                      }}
+                      className={`rounded-xl border p-2.5 transition-colors ${
+                        logoDraggingZone === "landscape"
+                          ? "border-sky-500 bg-sky-500/10"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/45"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-[var(--text-primary)]">
+                          Landscape (&gt; 1.15:1)
+                        </span>
+                        {landscapeSlot ? (
+                          <span className="font-mono-num rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">
+                            {landscapeSlot.width}×{landscapeSlot.height} • {landscapeSlot.aspect_ratio.toFixed(2)}:1
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-[var(--text-muted)]">Wide headers</span>
+                        )}
+                      </div>
+
+                      <div className="mt-2 flex items-center gap-2.5">
+                        <div className="flex h-12 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-slate-950/90 p-1">
+                          {landscapeSlot ? (
+                            <img
+                              src={landscapeSlot.data_url}
+                              alt="Landscape company logo"
+                              className="max-h-full max-w-full object-contain"
+                            />
+                          ) : (
+                            <span className="text-[9px] text-slate-400">Empty</span>
+                          )}
+                        </div>
+                        <div className="flex flex-1 items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            disabled={logoBusy}
+                            onClick={() => landscapeFileInputRef.current?.click()}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)] disabled:opacity-50"
+                          >
+                            <Upload className="h-3 w-3" />
+                            {landscapeSlot ? "Replace" : "Upload"}
+                          </button>
+                          {landscapeSlot && (
+                            <button
+                              type="button"
+                              disabled={logoBusy}
+                              onClick={() => void handleRemoveLogoClick("landscape")}
+                              aria-label="Remove landscape logo"
+                              className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-1 text-rose-500 hover:bg-rose-500/20 disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Slot 2: Square / Portrait Logo */}
+                    <div
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setLogoDraggingZone("portrait");
+                      }}
+                      onDragLeave={() => setLogoDraggingZone(null)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setLogoDraggingZone(null);
+                        void handleLogoFile(e.dataTransfer.files?.[0], "portrait");
+                      }}
+                      className={`rounded-xl border p-2.5 transition-colors ${
+                        logoDraggingZone === "portrait"
+                          ? "border-sky-500 bg-sky-500/10"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/45"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-[var(--text-primary)]">
+                          Square / Portrait (≤ 1.15:1)
+                        </span>
+                        {portraitSlot ? (
+                          <span className="font-mono-num rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">
+                            {portraitSlot.width}×{portraitSlot.height} • {portraitSlot.aspect_ratio.toFixed(2)}:1
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-[var(--text-muted)]">1:1 &amp; compact boxes</span>
+                        )}
+                      </div>
+
+                      <div className="mt-2 flex items-center gap-2.5">
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-slate-950/90 p-1">
+                          {portraitSlot ? (
+                            <img
+                              src={portraitSlot.data_url}
+                              alt="Square or portrait company logo"
+                              className="max-h-full max-w-full object-contain"
+                            />
+                          ) : (
+                            <span className="text-[9px] text-slate-400">1:1</span>
+                          )}
+                        </div>
+                        <div className="flex flex-1 items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            disabled={logoBusy}
+                            onClick={() => portraitFileInputRef.current?.click()}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)] disabled:opacity-50"
+                          >
+                            <Upload className="h-3 w-3" />
+                            {portraitSlot ? "Replace" : "Upload"}
+                          </button>
+                          {portraitSlot && (
+                            <button
+                              type="button"
+                              disabled={logoBusy}
+                              onClick={() => void handleRemoveLogoClick("portrait")}
+                              aria-label="Remove square or portrait logo"
+                              className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-1 text-rose-500 hover:bg-rose-500/20 disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Hidden file inputs (PNG, JPG, WebP, SVG) */}
                   <input
-                    ref={fileInputRef}
+                    ref={autoFileInputRef}
                     type="file"
-                    accept="image/png,image/jpeg,image/webp"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg"
                     className="hidden"
-                    onChange={(e) => void handleLogoFile(e.target.files?.[0])}
+                    onChange={(e) => void handleLogoFile(e.target.files?.[0], "auto")}
+                  />
+                  <input
+                    ref={landscapeFileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg"
+                    className="hidden"
+                    onChange={(e) => void handleLogoFile(e.target.files?.[0], "landscape")}
+                  />
+                  <input
+                    ref={portraitFileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg"
+                    className="hidden"
+                    onChange={(e) => void handleLogoFile(e.target.files?.[0], "portrait")}
                   />
 
+                  {logoSyncBanner && (
+                    <div className="mt-2.5 flex items-start gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[10px] leading-snug text-emerald-700 dark:text-emerald-300">
+                      <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0" />
+                      <span>{logoSyncBanner}</span>
+                    </div>
+                  )}
+
                   {logoError && (
-                    <p className="mt-2.5 text-[11px] font-medium text-rose-500">
+                    <p className="mt-2 text-[11px] font-medium text-rose-500">
                       {logoError}
                     </p>
                   )}
                 </div>
 
-                <div className="mt-4 flex flex-col gap-2">
+                <div className="mt-3">
                   <button
                     type="button"
-                    disabled={logoBusy}
-                    onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-elevated)] disabled:opacity-50"
-                  >
-                    <Upload className="h-3.5 w-3.5" />
-                    {activeLogoDataUrl ? "Replace Logo" : "Choose Logo File"}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={logoBusy || !activeLogoDataUrl}
-                    onClick={() => void handleRemoveLogoClick()}
+                    disabled={logoBusy || !hasAnyLogo}
+                    onClick={() => void handleRemoveLogoClick("all")}
                     className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                      activeLogoDataUrl
+                      hasAnyLogo
                         ? "border-rose-500/30 bg-rose-500/10 text-rose-600 hover:bg-rose-500/20 dark:text-rose-300"
                         : "border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/50 text-[var(--text-muted)]"
                     }`}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    {activeLogoDataUrl ? "Remove / Keep Empty" : "No Logo (Kept Empty)"}
+                    {hasAnyLogo ? "Clear All Logos" : "No Logos (Kept Empty)"}
                   </button>
                 </div>
               </div>

@@ -1,11 +1,13 @@
 import React from "react";
 import {
   BarChart3,
+  Boxes,
   Cpu,
   Database,
   FileSpreadsheet,
   HardDrive,
   LayoutDashboard,
+  ReceiptText,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -95,10 +97,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
       badge: `${templatesLinked}/${templatesTotal}`,
     },
     {
+      id: "claims",
+      label: "Expense Claims",
+      icon: ReceiptText,
+      badge: "PDF",
+    },
+    {
+      id: "warehouse",
+      label: "Warehouse & Stock",
+      icon: Boxes,
+    },
+    {
       id: "xlsx_studio",
-      label: "XLSX Studio",
+      label: "GridCraft",
       icon: Table2,
-      badge: "XLSX",
+      badge: "PRO",
     },
     { id: "cashflow", label: "Cashflow & TCC", icon: ShieldCheck, badge: "LHDN" },
     { id: "assets", label: "Fixed Assets", icon: HardDrive },

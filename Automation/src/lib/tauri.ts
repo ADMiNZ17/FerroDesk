@@ -42,6 +42,7 @@ import type {
   WorkspaceStatus,
   XlsxCellEdit,
   XlsxFileEntry,
+  XlsxImageSaveItem,
   XlsxSaveResult,
   XlsxSyncResult,
   XlsxWorkbookData,
@@ -1316,30 +1317,50 @@ export async function saveCompanySetup(
 
 export async function uploadCompanyLogo(
   filename: string,
-  base64Data: string
+  base64Data: string,
+  slot?: "landscape" | "portrait" | "auto"
 ): Promise<CompanyLogoResult> {
   if (isTauriRuntime()) {
     return invoke<CompanyLogoResult>("upload_company_logo", {
       filename,
       base64Data,
+      slot: slot && slot !== "auto" ? slot : null,
     });
   }
   const normalized = base64Data.startsWith("data:")
     ? base64Data
     : `data:image/png;base64,${base64Data}`;
+  const chosenSlot = slot === "portrait" ? "portrait" : "landscape";
   previewLogoDataUrl = normalized;
   previewBootstrapStatus = { ...previewBootstrapStatus, has_company_logo: true };
   MOCK_DASHBOARD.company.logo_path = `Database/branding/${filename}`;
+  const info = {
+    variant: chosenSlot,
+    path: `Database/branding/${filename}`,
+    data_url: normalized,
+    width: chosenSlot === "portrait" ? 1024 : 1600,
+    height: chosenSlot === "portrait" ? 1024 : 420,
+    aspect_ratio: chosenSlot === "portrait" ? 1.0 : 3.81,
+  };
   return {
     has_logo: true,
-    logo_path: `Database/branding/${filename}`,
+    logo_path: info.path,
     data_url: normalized,
+    landscape: chosenSlot === "landscape" ? info : null,
+    portrait: chosenSlot === "portrait" ? info : null,
+    uploaded_variant: chosenSlot,
+    templates_synced: 6,
+    template_sync_details: [],
   };
 }
 
-export async function removeCompanyLogo(): Promise<CompanyLogoResult> {
+export async function removeCompanyLogo(
+  slot?: "landscape" | "portrait" | "all"
+): Promise<CompanyLogoResult> {
   if (isTauriRuntime()) {
-    return invoke<CompanyLogoResult>("remove_company_logo");
+    return invoke<CompanyLogoResult>("remove_company_logo", {
+      slot: slot && slot !== "all" ? slot : null,
+    });
   }
   previewLogoDataUrl = null;
   previewBootstrapStatus = { ...previewBootstrapStatus, has_company_logo: false };
@@ -1348,6 +1369,27 @@ export async function removeCompanyLogo(): Promise<CompanyLogoResult> {
     has_logo: false,
     logo_path: null,
     data_url: null,
+    landscape: null,
+    portrait: null,
+    uploaded_variant: null,
+    templates_synced: 6,
+    template_sync_details: [],
+  };
+}
+
+export async function getCompanyLogos(): Promise<CompanyLogoResult> {
+  if (isTauriRuntime()) {
+    return invoke<CompanyLogoResult>("get_company_logos");
+  }
+  return {
+    has_logo: Boolean(previewLogoDataUrl),
+    logo_path: MOCK_DASHBOARD.company.logo_path ?? null,
+    data_url: previewLogoDataUrl,
+    landscape: null,
+    portrait: null,
+    uploaded_variant: null,
+    templates_synced: 0,
+    template_sync_details: [],
   };
 }
 
@@ -1405,6 +1447,20 @@ export async function saveXlsxEdits(
     rel_path: relPath,
     cells_updated: edits.length,
     message: `Browser preview: saved ${edits.length} cell edit(s) to ${relPath}.`,
+  };
+}
+
+export async function saveXlsxImages(
+  relPath: string,
+  images: XlsxImageSaveItem[]
+): Promise<XlsxSaveResult> {
+  if (isTauriRuntime()) {
+    return invoke<XlsxSaveResult>("save_xlsx_images", { relPath, images });
+  }
+  return {
+    rel_path: relPath,
+    cells_updated: images.length,
+    message: `Browser preview: saved ${images.length} image(s) to ${relPath}.`,
   };
 }
 
@@ -1471,4 +1527,210 @@ export async function syncXlsxToDatabase(
     synced_target: "preview",
     message: `Browser preview: synced ${relPath} with SQLite.`,
   };
+}
+
+export async function addXlsxSheet(
+  relPath: string,
+  sheetName?: string | null
+): Promise<XlsxWorkbookData> {
+  if (isTauriRuntime()) {
+    return invoke<XlsxWorkbookData>("add_xlsx_sheet", {
+      relPath,
+      sheetName: sheetName ?? null,
+    });
+  }
+  const wb = await readXlsxWorkbook(relPath);
+  const idx = wb.sheets.length;
+  const nextName = sheetName?.trim() || `Sheet${idx + 1}`;
+  wb.sheets.push({
+    index: idx,
+    sheet_index: idx,
+    name: nextName,
+    max_row: 20,
+    max_col: 10,
+    cells: [],
+    merges: [],
+    col_widths: {},
+    row_heights: {},
+  });
+  return wb;
+}
+
+// --- v1.2.0 Safe External URL, GridCraft, Expense Claims & Warehouse IPC ---
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (isTauriRuntime()) {
+    await invoke<void>("open_external_url", { url });
+    return;
+  }
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
+export async function gridcraftGetMeta() {
+  if (isTauriRuntime()) {
+    return invoke<{
+      engine_name: string;
+      license: string;
+      app_url: string;
+      wiki_url: string;
+      repo_url: string;
+      supported_functions: string[];
+    }>("gridcraft_get_meta");
+  }
+  return {
+    engine_name: "GridCraft-Compatible Pure-Rust Engine (Preview)",
+    license: "MIT OR Apache-2.0 (ArtCraft / storytold/gridcraft)",
+    app_url: "https://getartcraft.com/apps/gridcraft",
+    wiki_url: "https://craft.wiki/apps/gridcraft/overview/",
+    repo_url: "https://github.com/storytold/gridcraft",
+    supported_functions: ["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "IF", "ROUND", "SUMIF", "CONCAT"],
+  };
+}
+
+export async function gridcraftEvaluateWorkbook(
+  workbook: XlsxWorkbookData,
+  edits: XlsxCellEdit[]
+) {
+  if (isTauriRuntime()) {
+    return invoke<{
+      values: Record<string, string>;
+      evaluated_formulas: number;
+      error_count: number;
+    }>("gridcraft_evaluate_workbook", { workbook, edits });
+  }
+  return { values: {}, evaluated_formulas: 0, error_count: 0 };
+}
+
+export async function gridcraftFillDown(req: {
+  sheet_index: number;
+  source_cell_ref: string;
+  source_value: string;
+  is_formula: boolean;
+  target_start_row: number;
+  target_end_row: number;
+  col: number;
+}): Promise<XlsxCellEdit[]> {
+  if (isTauriRuntime()) {
+    return invoke<XlsxCellEdit[]>("gridcraft_fill_down", { req });
+  }
+  return [];
+}
+
+export async function ensureClaimTemplate(): Promise<string> {
+  if (isTauriRuntime()) {
+    return invoke<string>("ensure_claim_template");
+  }
+  return "Templete/Claim_Form_Template.xlsx";
+}
+
+export async function listExpenseClaims() {
+  if (isTauriRuntime()) {
+    return invoke<import("../types/app").ExpenseClaimRecord[]>("list_expense_claims");
+  }
+  return [] as import("../types/app").ExpenseClaimRecord[];
+}
+
+export async function getExpenseClaimDetail(claimId: number) {
+  return invoke<import("../types/app").ExpenseClaimDetail>("get_expense_claim_detail", { claimId });
+}
+
+export async function scanClaimPdfs() {
+  if (isTauriRuntime()) {
+    return invoke<import("../types/app").ClaimScanSummary>("scan_claim_pdfs");
+  }
+  return {
+    scanned_files: 0,
+    newly_imported: 0,
+    skipped_duplicates: 0,
+    matched_count: 0,
+    mismatched_count: 0,
+    errors: [],
+    imported_claims: [],
+  };
+}
+
+export async function submitClaimPdf(filename: string, base64Data: string) {
+  return invoke<import("../types/app").ExpenseClaimDetail>("submit_claim_pdf", {
+    filename,
+    base64Data,
+  });
+}
+
+export async function createExpenseClaim(input: import("../types/app").CreateClaimInput) {
+  return invoke<import("../types/app").ExpenseClaimDetail>("create_expense_claim", { input });
+}
+
+export async function approveExpenseClaim(
+  claimId: number,
+  approvedBy: string,
+  paymentMethod: string,
+  bankReference?: string | null
+) {
+  return invoke<import("../types/app").ExpenseClaimDetail>("approve_expense_claim", {
+    claimId,
+    approvedBy,
+    paymentMethod,
+    bankReference: bankReference ?? null,
+  });
+}
+
+export async function deleteExpenseClaim(claimId: number): Promise<void> {
+  await invoke<void>("delete_expense_claim", { claimId });
+}
+
+export async function listInventoryItems() {
+  if (isTauriRuntime()) {
+    return invoke<import("../types/app").InventoryItemRecord[]>("list_inventory_items");
+  }
+  return [] as import("../types/app").InventoryItemRecord[];
+}
+
+export async function getWarehouseSummary() {
+  if (isTauriRuntime()) {
+    return invoke<import("../types/app").WarehouseSummary>("get_warehouse_summary");
+  }
+  return {
+    total_items: 0,
+    total_units: 0,
+    total_cost_value_sen: 0,
+    total_retail_value_sen: 0,
+    low_stock_count: 0,
+    expiring_soon_count: 0,
+    expired_count: 0,
+  };
+}
+
+export async function getInventoryItemDetail(itemId: number) {
+  return invoke<import("../types/app").InventoryItemDetail>("get_inventory_item_detail", { itemId });
+}
+
+export async function saveInventoryItem(input: import("../types/app").SaveInventoryItemInput) {
+  return invoke<import("../types/app").InventoryItemDetail>("save_inventory_item", { input });
+}
+
+export async function recordStockMovement(input: import("../types/app").StockMovementInput) {
+  return invoke<import("../types/app").InventoryItemDetail>("record_stock_movement", { input });
+}
+
+export async function uploadInventoryImage(
+  itemId: number,
+  filename: string,
+  base64Data: string
+) {
+  return invoke<import("../types/app").InventoryItemRecord>("upload_inventory_image", {
+    itemId,
+    filename,
+    base64Data,
+  });
+}
+
+export async function getInventoryImageDataUrl(relPath: string): Promise<string | null> {
+  if (isTauriRuntime()) {
+    return invoke<string | null>("get_inventory_image_data_url", { relPath });
+  }
+  return null;
+}
+
+export async function deleteInventoryItem(itemId: number): Promise<void> {
+  await invoke<void>("delete_inventory_item", { itemId });
 }

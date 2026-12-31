@@ -6,6 +6,11 @@
 # Rendered MCP bridge files (NEVER commit to Git)
 laptop-mcp-bridge/
 
+# Temporary reference & scratch folders (NEVER commit to Git)
+/temp/
+temp/
+Automation/temp/
+
 # Live databases & user workspace data (NEVER commit to Git)
 Database/*.db
 Database/*.db-wal
@@ -15,6 +20,9 @@ Database/backups/
 Database/receipts/
 Database/chat_logs/
 Database/branding/
+Database/inventory_images/
+Database/claims_archive/
+Claims/
 Workspace/
 Exports/
 
@@ -51,6 +59,7 @@ Automation/public/scenes/layers/
 *.bak
 *.msi
 *.exe
+Automation/src-tauri/installer/uninstaller/Uninstall.exe
 
 # IDE & OS metadata
 .vscode/

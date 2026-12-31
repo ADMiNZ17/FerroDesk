@@ -2,6 +2,14 @@
 
 This file captures backend invariants, hardware realities, and build rules for `Automation/src-tauri/`.
 
+## Expense Claims, GridCraft Engine, Dual-Logo RichData & Warehouse Backend (`v1.3.0` / `v1.2.0`)
+
+- **`claims.rs`**: Generates the clean 6-sheet Hybrid A4 `Templete/Claim_Form_Template.xlsx` (Portrait `Claim Summary` & `Company Setup`, Landscape `Travel & Mileage`, auto-hiding/auto-duplicating `Travel & Mileage (Cont.)`, `Allowances & Lodging`, `Misc & Purchases`), configurable Mileage Rate (default RM 0.60/km), pure-Rust `FlateDecode` PDF parser scanning `<Workspace>/Claims/*.pdf`, recomputing integer-`sen` totals, flagging mismatches, archiving under `Database/claims_archive/`, and two-way live syncing `SUBMITTED` claims into Document Filing Records (`.xlsx` + A4 PDF).
+- **`gridcraft_engine.rs`**: Clean-room pure-Rust formula evaluator (**55+ Excel formulas**, cross-sheet refs, cycle detection) and relative-reference Fill-Down shifter modeled on `storytold/gridcraft` (MIT OR Apache-2.0, referenced temporarily in gitignored `/temp/gridcraft`). Never counts RichData `"Place in Cell"` image cells (`vm` attribute + `#VALUE!`) as Formula Audit errors. Zero `wgpu`/DirectX WebView2 conflicts.
+- **Native Excel 365 `"Place in Cell"` RichData (`excel.rs`, `xlsx_studio.rs`, `company.rs`)**: `sync_template_logos_smart` pairs dual-logo aspect-ratio matching (Landscape `>1.15:1` / Square `≤1.15:1`) with native Excel 365 RichData OOXML (`xl/metadata.xml`, `xl/richData/richValueRel.xml`, `rdrichvalue.xml`, `rdrichvaluestructure.xml`, `rdRichValueTypes.xml`, `HasRichDataType=True`, `Shapes=0`), keeping `embed_over_cells_drawing` for `"over_cells"` toggling.
+- **`inventory.rs`**: Manages `inventory_items`, `inventory_serials`, and `inventory_movements` (plus `app_sequences` for `CLM`/`SKU` so existing `document_sequences` CHECK constraints remain untouched). Enforces conditional fields (`is_batch_tracked`, `is_perishable` -> `manufacture_date` + `expired_date` FEFO 30-day alerts, `is_serialized` -> per-unit `S/N` count sync). Stores uploaded images in `Database/inventory_images/`. Hooked into `commands::create_filing` (`apply_filing_stock_hook`).
+- **`open_external_url`**: Allowlists `http://`/`https://` URLs only (used by GridCraft attribution links).
+
 ## Pure-Rust OOXML (`.xlsx`) Invariants
 
 Templates and generated business filings are manipulated directly as ZIP/XML packages in `excel.rs` (and `xlsx_studio.rs`) with **zero COM/Excel dependency**. Every edit must preserve Excel desktop compatibility:

@@ -237,3 +237,138 @@ INSERT OR IGNORE INTO tax_categories (code, name, flow_type, is_tax_allowable, f
     ('EXP_ASSET_CAPEX','Fixed Asset Purchase (CapEx)',    'OUTFLOW', 0, 'Capital Allowance (Sch. 3)', 'Capitalized in fixed_assets; claimed via IA/AA instead of direct expense'),
     ('EXP_DRAWINGS',   'Owner Drawings (Non-Allowable)',  'OUTFLOW', 0, 'Non-Allowable Expenses', 'Personal withdrawals by business owner (excluded from tax deduction)'),
     ('EXP_PENALTY',    'Fines & Penalties (Non-Allowable)','OUTFLOW',0, 'Non-Allowable Expenses', 'LHDN/SSM/traffic penalties (strictly non-allowable under Sec. 39)');
+
+-- 11. EXTENDED SEQUENCES (Claims & Warehouse SKUs — keeps document_sequences CHECK intact)
+CREATE TABLE IF NOT EXISTS app_sequences (
+    seq_key                 TEXT PRIMARY KEY,
+    prefix                  TEXT NOT NULL,
+    last_number             INTEGER NOT NULL DEFAULT 0,
+    zero_pad                INTEGER NOT NULL DEFAULT 4
+);
+
+INSERT OR IGNORE INTO app_sequences (seq_key, prefix, last_number, zero_pad) VALUES
+    ('CLM', 'CLM-COMP-', 0, 4),
+    ('SKU', 'SKU-COMP-', 0, 4);
+
+-- 12. EXPENSE CLAIMS & AUTO claim_form.pdf TALLY VERIFICATION
+CREATE TABLE IF NOT EXISTS expense_claims (
+    id                      INTEGER PRIMARY KEY,
+    claim_no                TEXT NOT NULL UNIQUE,       -- e.g., 'CLM-COMP-0001'
+    claimant_name           TEXT NOT NULL,
+    staff_id_or_position    TEXT,
+    department              TEXT,
+    claim_period            TEXT NOT NULL,              -- e.g., '2026-12' or 'December 2026'
+    submission_date         TEXT NOT NULL,              -- ISO YYYY-MM-DD
+    payout_bank             TEXT,
+    payout_account_no       TEXT,
+    travel_sen              INTEGER NOT NULL DEFAULT 0,
+    subsistence_lodging_sen INTEGER NOT NULL DEFAULT 0,
+    entertainment_sen       INTEGER NOT NULL DEFAULT 0,
+    misc_stock_sen          INTEGER NOT NULL DEFAULT 0,
+    gross_total_sen         INTEGER NOT NULL DEFAULT 0,
+    advance_deduction_sen   INTEGER NOT NULL DEFAULT 0,
+    stated_net_sen          INTEGER NOT NULL DEFAULT 0, -- What the submitted PDF/form claimed
+    computed_net_sen        INTEGER NOT NULL DEFAULT 0, -- Deterministic Rust sen recalculation
+    tally_status            TEXT NOT NULL DEFAULT 'VERIFIED_MATCH'
+                            CHECK (tally_status IN ('VERIFIED_MATCH', 'MISMATCH_FLAGGED', 'MANUAL_ENTRY')),
+    tally_diff_sen          INTEGER NOT NULL DEFAULT 0, -- stated_net_sen - computed_net_sen
+    tally_notes             TEXT,
+    status                  TEXT NOT NULL DEFAULT 'SUBMITTED'
+                            CHECK (status IN ('DRAFT', 'SUBMITTED', 'VERIFIED', 'APPROVED', 'PAID', 'REJECTED')),
+    source_pdf_path         TEXT,                       -- Archived path under Database/claims_archive/
+    source_file_hash        TEXT,                       -- SHA-256 / signature to prevent duplicate imports
+    xlsx_path               TEXT,                       -- Optional paired Claims/CLM-...xlsx
+    cashflow_synced         INTEGER NOT NULL DEFAULT 0,
+    approved_by             TEXT,
+    approved_at             TEXT,
+    notes                   TEXT,
+    created_at              TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at              TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_expense_claims_status ON expense_claims(status, submission_date);
+
+CREATE TABLE IF NOT EXISTS expense_claim_items (
+    id                      INTEGER PRIMARY KEY,
+    claim_id                INTEGER NOT NULL REFERENCES expense_claims(id) ON DELETE CASCADE,
+    line_order              INTEGER NOT NULL,
+    category                TEXT NOT NULL CHECK (category IN ('TRAVEL', 'SUBSISTENCE_LODGING', 'ENTERTAINMENT', 'MISC_STOCK')),
+    item_date               TEXT,
+    vendor_or_route         TEXT,
+    purpose                 TEXT NOT NULL,
+    distance_km             REAL,
+    trip_multiplier         INTEGER DEFAULT 1,          -- 1 = 1-Way, 2 = 2-Way
+    rate_sen_per_km         INTEGER DEFAULT 60,         -- Default RM 0.60/km
+    toll_sen                INTEGER NOT NULL DEFAULT 0,
+    parking_sen             INTEGER NOT NULL DEFAULT 0,
+    allowance_sen           INTEGER NOT NULL DEFAULT 0,
+    receipt_no              TEXT,
+    inventory_item_id       INTEGER,                    -- Optional link to restock Warehouse item
+    restock_qty             REAL DEFAULT 0,
+    amount_sen              INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_expense_claim_items_claim ON expense_claim_items(claim_id, line_order);
+
+-- 13. WAREHOUSE / STOCK INVENTORY (Batch, Perishable Mfg/Exp & Serialized S/N Tracking)
+CREATE TABLE IF NOT EXISTS inventory_items (
+    id                      INTEGER PRIMARY KEY,
+    sku                     TEXT NOT NULL UNIQUE,       -- e.g., 'SKU-COMP-0001'
+    name                    TEXT NOT NULL,
+    category                TEXT NOT NULL DEFAULT 'Component',
+    unit                    TEXT NOT NULL DEFAULT 'pcs',
+    quantity                REAL NOT NULL DEFAULT 0,
+    min_stock_qty           REAL NOT NULL DEFAULT 0,
+    cost_price_sen          INTEGER NOT NULL DEFAULT 0,
+    sell_price_sen          INTEGER NOT NULL DEFAULT 0,
+    image_path              TEXT,                       -- Stored under Database/inventory_images/
+    in_stock_date           TEXT NOT NULL,              -- ISO YYYY-MM-DD
+    bin_location            TEXT,
+    supplier_contact_id     INTEGER REFERENCES contacts(id),
+    is_batch_tracked        INTEGER NOT NULL DEFAULT 0, -- Flag: Batch = true
+    batch_number            TEXT,
+    is_perishable           INTEGER NOT NULL DEFAULT 0, -- Flag: perishable = true
+    manufacture_date        TEXT,                       -- Active when is_perishable = 1
+    expired_date            TEXT,                       -- Active when is_perishable = 1
+    is_serialized           INTEGER NOT NULL DEFAULT 0, -- Flag: serialized_item = true
+    notes                   TEXT,
+    is_active               INTEGER NOT NULL DEFAULT 1,
+    created_at              TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at              TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_inventory_sku_cat ON inventory_items(is_active, category, name);
+
+CREATE TABLE IF NOT EXISTS inventory_serials (
+    id                      INTEGER PRIMARY KEY,
+    item_id                 INTEGER NOT NULL REFERENCES inventory_items(id) ON DELETE CASCADE,
+    serial_no               TEXT NOT NULL,
+    batch_number            TEXT,
+    status                  TEXT NOT NULL DEFAULT 'IN_STOCK'
+                            CHECK (status IN ('IN_STOCK', 'RESERVED', 'SOLD', 'USED_IN_SERVICE', 'DEFECTIVE')),
+    linked_document_id      INTEGER REFERENCES documents(id),
+    in_stock_date           TEXT NOT NULL,
+    out_date                TEXT,
+    notes                   TEXT,
+    UNIQUE(item_id, serial_no)
+);
+
+CREATE INDEX IF NOT EXISTS idx_inventory_serials_item ON inventory_serials(item_id, status);
+
+CREATE TABLE IF NOT EXISTS inventory_movements (
+    id                      INTEGER PRIMARY KEY,
+    item_id                 INTEGER NOT NULL REFERENCES inventory_items(id) ON DELETE CASCADE,
+    movement_type           TEXT NOT NULL
+                            CHECK (movement_type IN ('STOCK_IN', 'SALE_OUT', 'SERVICE_USE', 'LO_RESTOCK', 'CLAIM_RESTOCK', 'ADJUSTMENT', 'EXPIRED_WRITEOFF')),
+    qty_delta               REAL NOT NULL,
+    balance_after           REAL NOT NULL,
+    unit_cost_sen           INTEGER NOT NULL DEFAULT 0,
+    serial_nos_json         TEXT,
+    reference_label         TEXT,
+    document_id             INTEGER REFERENCES documents(id),
+    claim_id                INTEGER REFERENCES expense_claims(id),
+    notes                   TEXT,
+    created_at              TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_inventory_movements_item ON inventory_movements(item_id, id DESC);
