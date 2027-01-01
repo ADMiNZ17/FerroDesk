@@ -18,6 +18,25 @@ Machine-readable release metadata is maintained in [docs/releases/versions.json]
 
 ---
 
+## [1.3.1] - 2027-01-01
+
+**Edition:** **Embedded Blank Templates Patch (Portable 6/6 Fix)** (`--no-default-features --features ai-lemonade,ai-cuda`)  
+**Download:** [FerroDesk v1.3.1 Release](https://github.com/ADMiNZ17/FerroDesk/releases/tag/v1.3.1) — **`Ferrodesk_installation.exe`** • **`Ferrodesk-temporary.exe`** • **`SHA256SUMS.txt`**
+
+### Frameworks / Integrations
+- Embedded all 5 clean, blank, zero-PII master Excel templates (`Quotation`, `Invoice`, `Local Order`, `Service Order Itemized`, `Service Order Package` — ~71 KB total) directly into the Rust binary via `include_bytes!` (`EMBEDDED_MASTER_TEMPLATES` in `workspace.rs`), fixing standalone **`Ferrodesk-temporary.exe`** showing `1/6 Linked` on fresh PCs.
+- Added `workspace::ensure_all_master_templates()` and startup auto-sync in `lib.rs`: if any missing templates are newly seeded on an already-configured PC (`setup_completed == true`), `company::sync_all_templates_company_and_logos()` runs automatically to populate `Company Setup` and dual `"Place in Cell"` logos.
+- Added `restore_missing_templates` Tauri IPC command and compile-time zero-PII / zero-asset ZIP guard unit tests.
+
+### Major UI / UX
+- Added a 1-click amber **`Restore Missing Templates`** button in **Business Filings** (`FilingsView.tsx`) whenever any master template is missing.
+
+### Minor Fixes & QoS
+- Resolves fresh-device standalone `Ferrodesk-temporary.exe` missing 5 of 6 master templates (`1/6` → **`6/6 Linked`**).
+- Strictly non-destructive: existing customized user templates are never overwritten.
+
+---
+
 ## [1.3.0] - 2027-01-01
 
 **Edition:** **GridCraft 90% Excel Parity, Native Excel 365 Place-in-Cell Logos & Hybrid A4 Overflow Claims** (`--no-default-features --features ai-lemonade,ai-cuda`)  

@@ -421,10 +421,21 @@ fn profile_to_setup_fields(profile: &CompanyProfileDto) -> CompanySetupFields {
     }
 }
 
+/// Returns true if the company profile has completed initial onboarding setup.
+pub fn is_setup_completed(conn: &Connection) -> bool {
+    conn.query_row(
+        "SELECT COALESCE(setup_completed, 0) FROM company_profile WHERE id = 1",
+        [],
+        |r| r.get::<_, i64>(0),
+    )
+    .map(|v| v != 0)
+    .unwrap_or(false)
+}
+
 /// Ensures missing master templates exist, syncs `Company Setup` tabs across all templates
 /// (including `Claim_Form_Template.xlsx` B3:B8!) when company details are configured, and applies
 /// smart dual-logo proportional embedding to every template's `"COMPANY LOGO"` zone.
-fn sync_all_templates_company_and_logos(
+pub(crate) fn sync_all_templates_company_and_logos(
     ssm_root: &Path,
     conn: &Connection,
     ensure_templates: bool,

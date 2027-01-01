@@ -22,7 +22,7 @@ export interface ReleaseEntry {
   fixes_qos: string[];
 }
 
-export const CURRENT_APP_VERSION = "1.3.0";
+export const CURRENT_APP_VERSION = "1.3.1";
 
 export const VERSION_SCHEME_FORMULA = "v[Framework].[MajorUI].[FixQoS]";
 
@@ -54,6 +54,29 @@ export const VERSION_SCHEME_LEGEND: VersionSchemeDigit[] = [
 ];
 
 export const APP_RELEASES: ReleaseEntry[] = [
+  {
+    version: "1.3.1",
+    date: "2027-01-01",
+    title:
+      "FerroDesk v1.3.1 — Embedded Blank Templates for Standalone Portable EXE & 1-Click Template Restore",
+    stage:
+      "Patch Release — Standalone Portable Template Fix (Dual-Framework AMD + NVIDIA)",
+    status: "released",
+    summary:
+      "Fixes missing master Excel templates (1/6 → 6/6 Linked) when running standalone Ferrodesk-temporary.exe on a fresh PC by embedding all 5 clean, zero-PII blank QT/INV/LO/SO templates (~71 KB) directly into the Rust binary, adding upgrade auto-sync for existing Company Setup & logos, and adding a 1-click Restore Missing Templates button in Business Filings.",
+    frameworks: [
+      "Compile-time embedded blank master templates (EMBEDDED_MASTER_TEMPLATES via include_bytes!) in workspace.rs (~71 KB total) so standalone Ferrodesk-temporary.exe seeds all 6/6 templates offline without an adjacent NSIS templates/ folder",
+      "Automatic Company Setup & dual Place-in-Cell logo re-sync on startup when missing templates are restored on an already-configured PC",
+      "New restore_missing_templates Tauri IPC command and compile-time zero-PII / zero-asset ZIP guard unit test",
+    ],
+    ui_ux: [
+      "Added 1-click amber Restore Missing Templates button in Business Filings whenever any master template is missing",
+    ],
+    fixes_qos: [
+      "Resolves fresh-device standalone Ferrodesk-temporary.exe showing 1/6 Linked (only Claim_Form_Template.xlsx) instead of 6/6 Linked",
+      "Non-destructive seeding invariant preserved: existing customized user templates are never overwritten",
+    ],
+  },
   {
     version: "1.3.0",
     date: "2027-01-01",

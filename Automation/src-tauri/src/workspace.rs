@@ -253,9 +253,34 @@ pub fn resolve_ssm_root() -> PathBuf {
     resolve_ssm_root_with_inputs(pd.as_deref(), la.as_deref(), &starts, exe_dir.as_deref())
 }
 
-/// Ensures standard workspace subfolders exist and seeds missing blank templates
-/// from bundled app resources without overwriting any existing user templates.
-pub fn ensure_workspace_dirs(root: &Path) -> Result<(), String> {
+/// Compile-time embedded blank master Excel templates (~71 KB total).
+/// Guarantees standalone portable executables (`Ferrodesk-temporary.exe`) and any
+/// fresh workspace always have all 6/6 master templates available offline without
+/// requiring an adjacent NSIS `templates/` directory.
+pub const EMBEDDED_MASTER_TEMPLATES: &[(&str, &[u8])] = &[
+    (
+        "Quotation_Template.xlsx",
+        include_bytes!("../../../Templete/Quotation_Template.xlsx"),
+    ),
+    (
+        "Invoice_Template.xlsx",
+        include_bytes!("../../../Templete/Invoice_Template.xlsx"),
+    ),
+    (
+        "Local_Order_Template.xlsx",
+        include_bytes!("../../../Templete/Local_Order_Template.xlsx"),
+    ),
+    (
+        "Service_Order_Itemized_Template.xlsx",
+        include_bytes!("../../../Templete/Service_Order_Itemized_Template.xlsx"),
+    ),
+    (
+        "Service_Order_Package_Template.xlsx",
+        include_bytes!("../../../Templete/Service_Order_Package_Template.xlsx"),
+    ),
+];
+
+fn create_workspace_subfolders(root: &Path) -> Result<(), String> {
     let subdirs = [
         "Database",
         "Database/backups",
@@ -276,50 +301,84 @@ pub fn ensure_workspace_dirs(root: &Path) -> Result<(), String> {
         fs::create_dir_all(&dir)
             .map_err(|e| format!("Failed to create workspace folder {}: {e}", dir.display()))?;
     }
-
-    seed_missing_bundled_templates(root);
     Ok(())
 }
 
-fn seed_missing_bundled_templates(root: &Path) {
+/// Ensures standard workspace subfolders exist and seeds missing blank templates
+/// from bundled app resources (and compile-time embedded bytes) without overwriting
+/// any existing user templates.
+pub fn ensure_workspace_dirs(root: &Path) -> Result<(), String> {
+    create_workspace_subfolders(root)?;
+    let _ = seed_missing_bundled_templates(root);
+    Ok(())
+}
+
+/// Ensures workspace folders exist and seeds all 6/6 master templates (the 5 embedded
+/// QT/INV/LO/SO templates + `Claim_Form_Template.xlsx`) non-destructively.
+/// Returns the filenames of any templates that were newly created.
+pub fn ensure_all_master_templates(root: &Path) -> Result<Vec<String>, String> {
+    create_workspace_subfolders(root)?;
+    let mut newly_seeded = seed_missing_bundled_templates(root);
+
+    let claim_path = root.join("Templete").join(crate::claims::CLAIM_TEMPLATE_FILENAME);
+    let claim_existed = claim_path.is_file();
+    crate::claims::ensure_claim_template_exists(root)?;
+    if !claim_existed && claim_path.is_file() {
+        newly_seeded.push(crate::claims::CLAIM_TEMPLATE_FILENAME.to_string());
+    }
+
+    Ok(newly_seeded)
+}
+
+fn seed_missing_bundled_templates(root: &Path) -> Vec<String> {
     let dest_dir = root.join("Templete");
-    let exe_dir = match std::env::current_exe()
+    let _ = fs::create_dir_all(&dest_dir);
+    let mut newly_seeded = Vec::new();
+
+    if let Some(exe_dir) = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(|d| d.to_path_buf()))
     {
-        Some(d) => d,
-        None => return,
-    };
+        let candidate_sources = [
+            exe_dir.join("templates"),
+            exe_dir.join("resources").join("templates"),
+        ];
 
-    let candidate_sources = [
-        exe_dir.join("templates"),
-        exe_dir.join("resources").join("templates"),
-    ];
-
-    for src_dir in candidate_sources {
-        if !src_dir.is_dir() {
-            continue;
-        }
-        if let Ok(entries) = fs::read_dir(&src_dir) {
-            for entry in entries.filter_map(Result::ok) {
-                let src_path = entry.path();
-                let is_xlsx = src_path
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .map(|e| e.eq_ignore_ascii_case("xlsx"))
-                    .unwrap_or(false);
-                if !is_xlsx || !src_path.is_file() {
-                    continue;
-                }
-                if let Some(file_name) = src_path.file_name() {
-                    let target = dest_dir.join(file_name);
-                    if !target.exists() {
-                        let _ = fs::copy(&src_path, &target);
+        for src_dir in candidate_sources {
+            if !src_dir.is_dir() {
+                continue;
+            }
+            if let Ok(entries) = fs::read_dir(&src_dir) {
+                for entry in entries.filter_map(Result::ok) {
+                    let src_path = entry.path();
+                    let is_xlsx = src_path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .map(|e| e.eq_ignore_ascii_case("xlsx"))
+                        .unwrap_or(false);
+                    if !is_xlsx || !src_path.is_file() {
+                        continue;
+                    }
+                    if let Some(file_name) = src_path.file_name() {
+                        let target = dest_dir.join(file_name);
+                        if !target.exists() && fs::copy(&src_path, &target).is_ok() {
+                            newly_seeded.push(file_name.to_string_lossy().to_string());
+                        }
                     }
                 }
             }
         }
     }
+
+    // Fallback to compile-time embedded blank master templates for standalone portable EXEs
+    for (file_name, bytes) in EMBEDDED_MASTER_TEMPLATES {
+        let target = dest_dir.join(file_name);
+        if !target.is_file() && fs::write(&target, bytes).is_ok() {
+            newly_seeded.push((*file_name).to_string());
+        }
+    }
+
+    newly_seeded
 }
 
 /// Persists the active AI framework into the FerroDesk workspace pointer JSON.
@@ -1110,7 +1169,7 @@ mod tests {
             assert!(!fresh_status.existing_data_detected);
             assert!(!fresh_status.setup_completed);
             assert!(!fresh_status.has_company_logo);
-            assert_eq!(fresh_status.app_version, "1.3.0");
+            assert_eq!(fresh_status.app_version, "1.3.1");
 
             crate::db::seed_demo_sample_data(&conn).unwrap();
         }
@@ -1308,5 +1367,102 @@ mod tests {
             ),
             "CUDA_NVIDIA"
         );
+    }
+
+    #[test]
+    fn test_embedded_master_templates_are_valid_zips_and_zero_pii() {
+        use std::io::Read;
+        assert_eq!(EMBEDDED_MASTER_TEMPLATES.len(), 5);
+        let forbidden = [
+            "adhamdtk17",
+            "3309 9036",
+            "202403245096",
+            "003647613",
+            "lombong timah",
+            "innocube",
+            "elvira",
+            "symmid",
+        ];
+
+        for (name, bytes) in EMBEDDED_MASTER_TEMPLATES {
+            assert!(bytes.len() > 4096, "{name} embedded bytes unexpectedly small");
+            let cursor = std::io::Cursor::new(*bytes);
+            let mut archive = ZipArchive::new(cursor)
+                .unwrap_or_else(|e| panic!("Embedded {name} is not a valid ZIP: {e}"));
+            assert!(
+                archive.by_name("xl/workbook.xml").is_ok(),
+                "Embedded {name} missing xl/workbook.xml"
+            );
+            for i in 0..archive.len() {
+                let mut entry = archive.by_index(i).unwrap();
+                let entry_name = entry.name().to_string();
+                let lower_name = entry_name.to_ascii_lowercase();
+                assert!(
+                    !lower_name.starts_with("xl/media/")
+                        && !lower_name.starts_with("xl/drawings/")
+                        && !lower_name.starts_with("xl/richdata/"),
+                    "Embedded blank template {name} must not contain media/drawings/richData: {entry_name}"
+                );
+                if lower_name.ends_with(".xml") || lower_name.ends_with(".rels") {
+                    let mut xml = String::new();
+                    entry.read_to_string(&mut xml).unwrap();
+                    let lower_xml = xml.to_ascii_lowercase();
+                    for pat in forbidden {
+                        assert!(
+                            !lower_xml.contains(pat),
+                            "Embedded blank template {name} ({entry_name}) leaked forbidden PII token '{pat}'"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_ensure_all_master_templates_seeds_all_six_and_preserves_existing() {
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let temp_root = std::env::temp_dir().join(format!("ferrodesk_seed_all6_{ts}"));
+        fs::create_dir_all(&temp_root).unwrap();
+
+        let seeded = ensure_all_master_templates(&temp_root).unwrap();
+        let expected = [
+            "Quotation_Template.xlsx",
+            "Invoice_Template.xlsx",
+            "Local_Order_Template.xlsx",
+            "Service_Order_Itemized_Template.xlsx",
+            "Service_Order_Package_Template.xlsx",
+            "Claim_Form_Template.xlsx",
+        ];
+        for fname in expected {
+            assert!(
+                temp_root.join("Templete").join(fname).is_file(),
+                "Expected {fname} to be seeded on fresh portable launch"
+            );
+            assert!(
+                seeded.contains(&fname.to_string()),
+                "Expected {fname} to be reported in newly_seeded"
+            );
+        }
+
+        // Customize one template and confirm re-running never overwrites it
+        let custom_marker = b"CUSTOM_USER_TEMPLATE_MARKER";
+        let qt_path = temp_root.join("Templete").join("Quotation_Template.xlsx");
+        fs::write(&qt_path, custom_marker).unwrap();
+
+        let seeded_again = ensure_all_master_templates(&temp_root).unwrap();
+        assert!(
+            seeded_again.is_empty(),
+            "No templates should be re-seeded when all 6 exist"
+        );
+        assert_eq!(
+            fs::read(&qt_path).unwrap().as_slice(),
+            custom_marker,
+            "Existing user template must never be overwritten"
+        );
+
+        let _ = fs::remove_dir_all(&temp_root);
     }
 }

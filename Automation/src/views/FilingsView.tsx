@@ -8,6 +8,7 @@ import {
   FileSpreadsheet,
   PencilLine,
   Plus,
+  RotateCcw,
   Trash2,
   XCircle,
 } from "lucide-react";
@@ -15,6 +16,7 @@ import {
   exportDocumentPdf,
   formatRM,
   openWorkspaceFile,
+  restoreMissingTemplates,
   updateDocumentStatus,
 } from "../lib/tauri";
 import { DiscardDraftModal } from "../components/DiscardDraftModal";
@@ -77,6 +79,26 @@ export const FilingsView: React.FC<FilingsViewProps> = ({
 }) => {
   const [exportingId, setExportingId] = useState<number | null>(null);
   const [discardTarget, setDiscardTarget] = useState<DocumentSummary | null>(null);
+  const [restoringTemplates, setRestoringTemplates] = useState(false);
+
+  const missingTemplateCount = workspace.templates.filter((t) => !t.exists).length;
+
+  const handleRestoreTemplates = async () => {
+    setRestoringTemplates(true);
+    try {
+      const restored = await restoreMissingTemplates();
+      if (restored.length > 0) {
+        onNotify(`Restored ${restored.length} missing template(s): ${restored.join(", ")}`);
+      } else {
+        onNotify("All 6 master templates are already linked.");
+      }
+      onRefresh();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : String(err), true);
+    } finally {
+      setRestoringTemplates(false);
+    }
+  };
 
   const handleStatusChange = async (doc: DocumentSummary, nextStatus: string) => {
     try {
@@ -130,6 +152,19 @@ export const FilingsView: React.FC<FilingsViewProps> = ({
             </p>
           </div>
           <div className="flex items-center gap-2">
+            {missingTemplateCount > 0 && (
+              <button
+                type="button"
+                disabled={restoringTemplates}
+                onClick={() => void handleRestoreTemplates()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/45 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-500 transition-colors hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-60 dark:text-amber-300"
+              >
+                <RotateCcw className={`h-3.5 w-3.5 ${restoringTemplates ? "animate-spin" : ""}`} />
+                {restoringTemplates
+                  ? "Restoring..."
+                  : `Restore Missing Templates (${missingTemplateCount})`}
+              </button>
+            )}
             {testingMode && (
               <button
                 type="button"

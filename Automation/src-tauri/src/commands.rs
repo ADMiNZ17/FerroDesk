@@ -3679,3 +3679,14 @@ pub fn delete_inventory_item(item_id: i64) -> Result<(), String> {
     let conn = init_database(&ssm_root)?;
     delete_inv_inner(&conn, item_id)
 }
+
+#[tauri::command]
+pub fn restore_missing_templates() -> Result<Vec<String>, String> {
+    let ssm_root = resolve_ssm_root();
+    let restored = crate::workspace::ensure_all_master_templates(&ssm_root)?;
+    let conn = init_database(&ssm_root)?;
+    if crate::company::is_setup_completed(&conn) {
+        let _ = crate::company::sync_all_templates_company_and_logos(&ssm_root, &conn, false);
+    }
+    Ok(restored)
+}

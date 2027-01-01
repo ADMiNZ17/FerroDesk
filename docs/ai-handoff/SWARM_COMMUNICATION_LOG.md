@@ -142,3 +142,14 @@ Use this concise format when handing work across agents or models:
 | **docs-git-publisher** | Gemini Helium (Medium) | Updated all Markdown guides, `CHANGELOG.md`, `docs/releases/v1.3.0.md`, `versions.json`, `versions.ts`, and GitHub Pages (`docs/index.html`, `docs/app.js`) to `v1.3.0` (`0` PII hits). |
 | **Felix** (`felix`) | Gemini Neon (High) | Backed up local templates to gitignored `temp/user_local_templates_backup/`, scrubbed all 6 tracked `Templete/*.xlsx` (`assets=0`, `pii_hits=0`), added `Logo Pasted here` logo-box detection in `excel.rs`, bumped versions to `1.3.0`, compiled two-mode `Uninstall.exe` (`78.6 KB`) via NSIS-3.13, built dual-framework `Ferrodesk_installation.exe` (`105.83 MB`) + `Ferrodesk-temporary.exe` (`117.65 MB`) + `SHA256SUMS.txt` (`62/62` Rust tests, `tsc` + `vite build` clean). |
 | **Bety** (`bety`) | Gemini Helium (High) | Verified strict Zero-Credential / Zero-PII gate across 111 non-ignored files + all 6 unpacked templates + both PE binaries & SHA-256 checksums (`100% PASS`). |
+
+---
+
+## 2027-01-01 (Afternoon) — FerroDesk `v1.3.1` Patch (Embedded Blank Templates for Standalone `Ferrodesk-temporary.exe`)
+
+- **Root Cause Fixed:** Standalone `Ferrodesk-temporary.exe` (`v1.3.0`) on a fresh device showed `1/6 Linked` because only `Claim_Form_Template.xlsx` was generated in Rust while the other 5 templates were copied exclusively from adjacent NSIS installer `templates/` folders.
+- **Durable Fix (`workspace.rs`, `company.rs`, `commands.rs`, `lib.rs`, `FilingsView.tsx`, `tauri.ts`):**
+  - Embedded all 5 clean, zero-PII blank master templates (~71 KB total) directly into the Rust binary via `include_bytes!` (`EMBEDDED_MASTER_TEMPLATES`).
+  - `ensure_all_master_templates()` seeds all 6/6 non-destructively (adjacent installer folder first, embedded fallback second, `Claim_Form_Template.xlsx` generated third) and triggers `company::sync_all_templates_company_and_logos()` on startup when `setup_completed == true`.
+  - Added `restore_missing_templates` IPC command + 1-click amber **Restore Missing Templates** button in Business Filings whenever any template is missing.
+  - Added compile-time ZIP/zero-PII/zero-asset guard unit test (`test_embedded_master_templates_are_valid_zips_and_zero_pii`) and isolated 6/6 fresh portable seeding test.

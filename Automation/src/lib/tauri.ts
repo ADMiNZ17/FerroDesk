@@ -1734,3 +1734,10 @@ export async function getInventoryImageDataUrl(relPath: string): Promise<string 
 export async function deleteInventoryItem(itemId: number): Promise<void> {
   await invoke<void>("delete_inventory_item", { itemId });
 }
+
+export async function restoreMissingTemplates(): Promise<string[]> {
+  if (isTauriRuntime()) {
+    return invoke<string[]>("restore_missing_templates");
+  }
+  return [];
+}

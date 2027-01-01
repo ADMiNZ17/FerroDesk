@@ -20,9 +20,11 @@ pub fn run() {
     tauri::Builder::default()
         .setup(|_app| {
             let ssm_root = workspace::resolve_ssm_root();
-            let _ = workspace::ensure_workspace_dirs(&ssm_root);
-            let _ = claims::ensure_claim_template_exists(&ssm_root);
+            let newly_seeded = workspace::ensure_all_master_templates(&ssm_root).unwrap_or_default();
             let conn = db::init_database(&ssm_root)?;
+            if !newly_seeded.is_empty() && company::is_setup_completed(&conn) {
+                let _ = company::sync_all_templates_company_and_logos(&ssm_root, &conn, false);
+            }
             let _ = claims::sync_all_claims_to_documents(&conn, &ssm_root);
             Ok(())
         })
@@ -104,6 +106,7 @@ pub fn run() {
             commands::approve_expense_claim,
             commands::delete_expense_claim,
             commands::ensure_claim_template,
+            commands::restore_missing_templates,
             commands::list_inventory_items,
             commands::get_warehouse_summary,
             commands::get_inventory_item_detail,

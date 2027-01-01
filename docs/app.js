@@ -6,6 +6,7 @@
   const REPO_BRANCH = "main";
   const REPO_BASE = `https://github.com/${REPO_OWNER}/${REPO_NAME}`;
   const RAW_README_URL = `https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${REPO_BRANCH}/README.md`;
+  const RELEASE_V131_URL = `${REPO_BASE}/releases/tag/v1.3.1`;
   const RELEASE_V130_URL = `${REPO_BASE}/releases/tag/v1.3.0`;
   const RELEASE_V120_URL = `${REPO_BASE}/releases/tag/v1.2.0`;
   const RELEASE_V111_URL = `${REPO_BASE}/releases/tag/v1.1.1`;
@@ -16,6 +17,28 @@
      Embedded Offline Fallbacks
      ------------------------------------------------------------------------ */
   const FALLBACK_RELEASES = [
+    {
+      version: "1.3.1",
+      date: "2027-01-01",
+      edition: "Embedded Blank Templates Patch (Portable 6/6 Fix)",
+      download_url: RELEASE_V131_URL,
+      title:
+        "FerroDesk v1.3.1 — Embedded Blank Templates for Standalone Portable EXE & 1-Click Template Restore",
+      stage:
+        "Patch Release — Standalone Portable Template Fix (Dual-Framework AMD + NVIDIA)",
+      frameworks: [
+        "Compile-time embedded 5 blank master Excel templates (~71 KB) directly in Rust binary (workspace.rs) so standalone Ferrodesk-temporary.exe seeds all 6/6 templates offline",
+        "Auto-syncs existing Company Setup & dual Place-in-Cell logos on startup when missing templates are restored on an already-configured PC",
+        "New restore_missing_templates Tauri IPC command & zero-PII/zero-asset ZIP guard unit test",
+      ],
+      ui_ux: [
+        "1-click amber Restore Missing Templates button in Business Filings whenever any template is missing",
+      ],
+      fixes_qos: [
+        "Fixes standalone Ferrodesk-temporary.exe showing 1/6 Linked instead of 6/6 Linked on fresh PCs",
+        "Non-destructive seeding preserves customized user templates",
+      ],
+    },
     {
       version: "1.3.0",
       date: "2027-01-01",
@@ -120,15 +143,15 @@
     },
   ];
 
-  const FALLBACK_README_MD = `# FerroDesk — Business Automation Suite (v1.3.0 Dual-Framework AMD + NVIDIA)
+  const FALLBACK_README_MD = `# FerroDesk — Business Automation Suite (v1.3.1 Dual-Framework AMD + NVIDIA)
 
-> Offline-first Windows desktop business automation built with **Rust**, **Tauri v2**, **React 19**, **SQLite WAL**, pure-Rust **OOXML**, **GridCraft** (MIT/Apache-2.0), and modular **Edge AI** (AMD Lemonade + NVIDIA CUDA live in v1.3.0).
+> Offline-first Windows desktop business automation built with **Rust**, **Tauri v2**, **React 19**, **SQLite WAL**, pure-Rust **OOXML**, **GridCraft** (MIT/Apache-2.0), and modular **Edge AI** (AMD Lemonade + NVIDIA CUDA live in v1.3.1).
 
 ## Quick Links
-- **Download Installer (\`Ferrodesk_installation.exe\`):** [v1.3.0 Installer](${REPO_BASE}/releases/download/v1.3.0/Ferrodesk_installation.exe)
-- **Download Portable (\`Ferrodesk-temporary.exe\`):** [v1.3.0 Portable](${REPO_BASE}/releases/download/v1.3.0/Ferrodesk-temporary.exe)
-- **Verify Checksums (\`SHA256SUMS.txt\`):** [v1.3.0 Checksums](${REPO_BASE}/releases/download/v1.3.0/SHA256SUMS.txt)
-- **Release Notes:** [GitHub Release v1.3.0](${RELEASE_V130_URL}) • [v1.2.0](${RELEASE_V120_URL}) • [v1.1.1](${RELEASE_V111_URL}) • [v0.1.0](${RELEASE_V010_URL})
+- **Download Installer (\`Ferrodesk_installation.exe\`):** [v1.3.1 Installer](${REPO_BASE}/releases/download/v1.3.1/Ferrodesk_installation.exe)
+- **Download Portable (\`Ferrodesk-temporary.exe\`):** [v1.3.1 Portable](${REPO_BASE}/releases/download/v1.3.1/Ferrodesk-temporary.exe)
+- **Verify Checksums (\`SHA256SUMS.txt\`):** [v1.3.1 Checksums](${REPO_BASE}/releases/download/v1.3.1/SHA256SUMS.txt)
+- **Release Notes:** [GitHub Release v1.3.1](${RELEASE_V131_URL}) • [v1.3.0](${RELEASE_V130_URL}) • [v1.2.0](${RELEASE_V120_URL}) • [v1.1.1](${RELEASE_V111_URL}) • [v0.1.0](${RELEASE_V010_URL})
 - **Source Repository:** [github.com/${REPO_OWNER}/${REPO_NAME}](${REPO_BASE})
 - **Edit This README:** [Modify README.md on GitHub](${REPO_BASE}/edit/${REPO_BRANCH}/README.md)
 
