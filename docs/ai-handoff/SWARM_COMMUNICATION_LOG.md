@@ -6,15 +6,15 @@ Cross-model engineering handoff log for **FerroDesk** (`ferro-desk`, `v0.1.0`). 
 
 The release swarm separates responsibilities with **strict file ownership** so parallel agents never race on the same file:
 
-| Agent | Model Policy | Primary Slice / Ownership |
+| Agent (Official Name / Swarm ID) | Model Policy | Primary Slice / Ownership |
 | :--- | :--- | :--- |
-| `coordinator` | Coordinator (Claude-First, fallback on quota) | Task breakdown, contract freezing, gating `git init`/`git add`, final user review |
-| `installer-hw-backend` | Backend engineer | `workspace.rs`, `hardware.rs`, `ai_backends/*`, `db.rs`, `Cargo.toml`, `tauri.conf.json`, `installer/*`, `lib.rs`, `commands.rs` |
-| `xlsx-company-backend` | Backend engineer | `company.rs`, `xlsx_studio.rs`, `excel.rs` |
-| `onboarding-ux` | Frontend engineer | `versions.json`, `SplashScreen.tsx`, `OnboardingWizard.tsx`, `WhatsNewModal.tsx`, `Sidebar.tsx`, `TopBar.tsx`, `types/app.ts`, `lib/tauri.ts`, `App.tsx`, `SettingsView.tsx` |
-| `xlsx-studio-ux` | Frontend engineer | `XlsxGridEditor.tsx`, `XlsxStudioView.tsx`, `FilingsView.tsx` |
-| `qa-verifier` | Read/test verifier | `tsc --noEmit`, `vite build`, `cargo test` across all 4 AI feature combos, NSIS audit, PII audit |
-| `docs-git-publisher` | Docs & Git gate | `.gitignore`, `LICENSE`, `CHANGELOG.md`, `README.md`, `docs/releases/*`, 4× `AI_CONTEXT.md`, `SWARM_COMMUNICATION_LOG.md` |
+| **Coco** (`coordinator`) | Coordinator (Claude-First, fallback on quota) | Task breakdown, contract freezing, gating `git init`/`git add`, final user review |
+| **Clank** (`clank`) | Backend engineer | `workspace.rs`, `hardware.rs`, `ai_backends/*`, `db.rs`, `Cargo.toml`, `tauri.conf.json`, `installer/*`, `lib.rs`, `commands.rs` |
+| **Rusty** (`rusty`) | Backend engineer | `company.rs`, `xlsx_studio.rs`, `excel.rs` |
+| **Marques** (`marques`) | Frontend engineer | `versions.json`, `SplashScreen.tsx`, `OnboardingWizard.tsx`, `WhatsNewModal.tsx`, `Sidebar.tsx`, `TopBar.tsx`, `types/app.ts`, `lib/tauri.ts`, `App.tsx`, `SettingsView.tsx` |
+| **Tabby** (`tabby`) | Frontend engineer | `XlsxGridEditor.tsx`, `XlsxStudioView.tsx`, `FilingsView.tsx` |
+| **OSHA** (`osha`) | Read/test verifier | `tsc --noEmit`, `vite build`, `cargo test` across all 4 AI feature combos, NSIS audit, PII audit |
+| **Linus** (`linus`) | Docs & Git gate | `.gitignore`, `LICENSE`, `CHANGELOG.md`, `README.md`, `docs/releases/*`, 4× `AI_CONTEXT.md`, `SWARM_COMMUNICATION_LOG.md` |
 
 ## Historical Engineering Lessons (Pre-v0.1.0)
 
@@ -41,7 +41,7 @@ The release swarm separates responsibilities with **strict file ownership** so p
 | Area | Finding / Event | Resolution / Durable Invariant |
 | :--- | :--- | :--- |
 | Quota Failover (`429`) | Claude third-party quota exhausted mid-session (`429 RESOURCE_EXHAUSTED`) | Seamless `swarm(action="model")` failover to **Gemini Neon (High)** and **Gemini Helium (Medium)** preserving full board context and strict file ownership. |
-| QA Deep PII Scan (`#41`) | Pre-GitHub scan across `169` non-ignored files caught **22 legacy PII/secret pattern hits** across `chatbot.rs`, `npu.rs`, `npu_server.py`, `ContactModal.tsx`, `workspace.config.json`, `AUTOMATION_BLUEPRINT.md`, and `Database/README.md` | Routed surgical cleanup to `@installer-hw-backend`, `@onboarding-ux`, and `@docs-git-publisher`; refactored `chatbot::tests` & `npu::tests` to isolated temp DBs; re-verify with QA before any `git init` / `git add`. |
+| QA Deep PII Scan (`#41`) | Pre-GitHub scan across `169` non-ignored files caught **22 legacy PII/secret pattern hits** across `chatbot.rs`, `npu.rs`, `npu_server.py`, `ContactModal.tsx`, `workspace.config.json`, `AUTOMATION_BLUEPRINT.md`, and `Database/README.md` | Routed surgical cleanup to `@clank` (**Clank**), `@marques` (**Marques**), and `@linus` (**Linus**); refactored `chatbot::tests` & `npu::tests` to isolated temp DBs; re-verify with QA before any `git init` / `git add`. |
 | Version Metadata Parity (`#41`) | Docs referenced `Automation/src/data/versions.json` instead of `versions.ts` and had `2026-12-23` vs `2026-12-24` date mismatch | Aligned all references to `Automation/src/data/versions.ts` and `v0.1.0` date `2026-12-24`. |
 
 ## Inter-Model Handoff Template
@@ -60,7 +60,7 @@ Use this concise format when handing work across agents or models:
 ## Pre-Commit / Public Push Gate
 
 - **NEVER** run `gh repo create` or `git push` until the user explicitly inspects local staged files and confirms GitHub account, repo name (`ferro-desk`), visibility, and multi-version "What's New" framework.
-- Do **not** run `git init` / `git add` in `docs-git-publisher` until `@coordinator` confirms Wave 1 + QA are green.
+- Do **not** run `git init` / `git add` in `@linus` (**Linus**) until `@coordinator` (**Coco**) confirms Wave 1 + QA are green.
 - Review and scrub all flagged pre-existing source/config files and `Templete/*.xlsx` templates for personal/company defaults before any public push.
 - Install NSIS 3.x (`makensis.exe`) on the build machine before running `build_uninstaller.ps1` and `npx tauri build --bundles nsis`.
 
@@ -85,13 +85,13 @@ Use this concise format when handing work across agents or models:
 
 ---
 
-## 2026-12-31 — GridCraft 90% Excel Parity, Multi-Tab Formulas & Live Claims Sync (`Coco`, `Felix`, `Bety`)
+## 2026-12-31 — GridCraft 90% Excel Parity, Multi-Tab Formulas & Live Claims Sync (`Coco`, `Felix`, `Betty`)
 
 | Agent | Model & Quota Routing | Role / Outcome |
 | :--- | :--- | :--- |
 | **Coco** (`coordinator`) | Gemini Neon (Medium) | Coordinator: triaged 6 user screenshots, monitored model quotas (auto-swapped third-party `429` Claude workers to Gemini Neon High/Medium cleanly, preserving 58% Gemini quota), approved handoffs, updated this log. |
-| **Felix** (`felix`, + helpers `formula-engine` & `claim-sync`) | Claude Opus 5.5 (High) → Gemini Neon (High) on `429` | Implemented all 8 fixes & 90% Excel top-ribbon parity (`GridCraftView.tsx`, `gridcraft_engine.rs`, `claims.rs`, `db.rs`, `commands.rs`, `lib.rs`, `ExpenseClaimsView.tsx`, `FilingsView.tsx`, `Templete/Claim_Form_Template.xlsx`). Cleaned up & killed temporary helpers after merge. |
-| **Bety** (`bety`) | Claude Sonnet 5.5 (High) → Gemini Neon (Medium) on `429` | Beta Tester: audited installed Microsoft Excel 365 (`O365ProPlusRetail 16.0.20625 x64`), delivered Phase 1 90% parity gap checklist, caught leftover test text in `Templete/Claim_Form_Template.xlsx` (`Company Setup!B3`), verified fix + live Excel COM multi-tab parity + 4-page A4 PDF + `58/58` Rust tests + `tsc`/`vite build` (`100% PASS`). |
+| **Felix** (`felix`, + helpers **Cortana** `cortana` & **Link** `link`) | Claude Opus 5.5 (High) → Gemini Neon (High) on `429` | Implemented all 8 fixes & 90% Excel top-ribbon parity (`GridCraftView.tsx`, `gridcraft_engine.rs`, `claims.rs`, `db.rs`, `commands.rs`, `lib.rs`, `ExpenseClaimsView.tsx`, `FilingsView.tsx`, `Templete/Claim_Form_Template.xlsx`). Cleaned up & killed temporary helpers after merge. |
+| **Betty** (`betty`) | Claude Sonnet 5.5 (High) → Gemini Neon (Medium) on `429` | Beta Tester: audited installed Microsoft Excel 365 (`O365ProPlusRetail 16.0.20625 x64`), delivered Phase 1 90% parity gap checklist, caught leftover test text in `Templete/Claim_Form_Template.xlsx` (`Company Setup!B3`), verified fix + live Excel COM multi-tab parity + 4-page A4 PDF + `58/58` Rust tests + `tsc`/`vite build` (`100% PASS`). |
 
 ### Durable Fixes & Engineering Invariants Recorded
 - **Sticky Zoom Invariant (`GridCraftView.tsx`):** Never wrap a `position: sticky` spreadsheet table in CSS `transform: scale(...)` (detaches sticky column/row headers at zoom ≠ 100%). Scale column widths, row heights, font sizes, and paddings directly by `zoomScale = zoom / 100` so headers and Freeze Panes stay glued from `50%` to `200%`.
@@ -102,14 +102,14 @@ Use this concise format when handing work across agents or models:
 
 ---
 
-## 2026-12-31 (Night) — Dual-Logo Aspect-Ratio Matcher, Instant Template Auto-Sync & Personal SVG Variants (`Coco`, `Felix`, `svg-logo-craft`, `Bety`)
+## 2026-12-31 (Night) — Dual-Logo Aspect-Ratio Matcher, Instant Template Auto-Sync & Personal SVG Variants (`Coco`, `Felix`, `Victor`, `Betty`)
 
 | Agent | Model Policy | Role / Outcome |
 | :--- | :--- | :--- |
 | **Coco** (`coordinator`) | Gemini Neon (High) | Coordinator: verified company setup PII isolation, routed light tasks to Gemini Helium (zero Hydrogen), visually verified both generated SVG/PNG logo variants, gated approvals, updated this log. |
-| **Victor** (`svg logo craft`) | Gemini Helium (Medium) | Generated both gitignored personal test logo variants in `temp/logos/` (original landscape + stacked 1:1 SVG/PNG) and measured exact `COMPANY LOGO` box geometry across all 6 master templates; retired cleanly after handoff. |
+| **Victor** (`victor`) | Gemini Helium (Medium) | Generated both gitignored personal test logo variants in `temp/logos/` (original landscape + stacked 1:1 SVG/PNG) and measured exact `COMPANY LOGO` box geometry across all 6 master templates; retired cleanly after handoff. |
 | **Felix** (`felix`) | Gemini Neon (High) | Implemented dual Landscape (`> 1.15:1`) + Square/Portrait (`≤ 1.15:1`) logo slots with automatic aspect-ratio detection, SVG/WebP→PNG canvas conversion, OOXML proportional `<drawing>` injection (`noChangeAspect="1"`), log-ratio matcher (`choose_logo_for_box`), and instant `Company Setup` + template auto-sync across all 6 templates (`company.rs`, `excel.rs`, `claims.rs`, `commands.rs`, `lib.rs`, `OnboardingWizard.tsx`, `App.tsx`, `types/app.ts`, `lib/tauri.ts`). |
-| **Bety** (`bety`) | Gemini Helium (High) | Beta Tester: tested 5 scenarios × 6 templates (30 workbooks) in real installed Microsoft Excel 365 COM + high-res PDF visual inspection (`100% PASS`), verified `60/60` Rust tests, `tsc`/`vite build`, gitignore, and `0 PII`. |
+| **Betty** (`betty`) | Gemini Helium (High) | Beta Tester: tested 5 scenarios × 6 templates (30 workbooks) in real installed Microsoft Excel 365 COM + high-res PDF visual inspection (`100% PASS`), verified `60/60` Rust tests, `tsc`/`vite build`, gitignore, and `0 PII`. |
 
 ### Durable Fixes & Invariants Recorded
 - **Smart Logo Selection (`excel.rs::choose_logo_for_box`):** When both Landscape and Square/Portrait logos exist, pick the variant minimizing `|ln(logo_ratio / box_ratio)|` per sheet (`3.00:1` QT/INV/LO/SO & `2.45:1` Claim Summary → Landscape; `1.54:1` Claim detail tabs → Square 1:1). When only 1 logo is uploaded, fit that single logo proportionally (`noChangeAspect="1"`, ~5% centered padding) across every template. When 0 logos exist, strip injected drawings/media and restore `"COMPANY LOGO"` text.
@@ -118,12 +118,12 @@ Use this concise format when handing work across agents or models:
 
 ---
 
-## 2027-01-01 — Excel 365 Native "Place in Cell" RichData Logos & GridCraft Image Engine (`Coco`, `Felix`, `Bety`)
+## 2027-01-01 — Excel 365 Native "Place in Cell" RichData Logos & GridCraft Image Engine (`Coco`, `Felix`, `Betty`)
 
 | Agent | Model Policy | Role / Outcome |
 | :--- | :--- | :--- |
-| **Coco** (`coordinator`) | Gemini Neon (High) | Coordinator: analyzed Excel 365 Place-in-Cell vs Place-over-Cells screenshots, orchestrated lean 2-worker swarm (`Felix` + `Bety`), monitored quota, gated final approval, updated this log. |
-| **Bety** (`bety`) | Gemini Helium (High) | Phase 1: extracted byte-accurate Excel 365 (`16.0.20625`) RichData OOXML blueprint (`xl/metadata.xml`, `xl/richData/richValueRel.xml`, `rdrichvalue.xml`, `rdrichvaluestructure.xml`, `rdRichValueTypes.xml`, `<c t="e" vm="N"><v>#VALUE!</v></c>`). Phase 2: caught real-world Wave 2 → Wave 3 bug where Excel 365 renumbers `<Relationship Id="rIdLogoDrawing">` to `Id="rId1"` on resave; verified Felix's fix **100% PASS** across all 5 scenarios × all 5 Claim sheets + Quotation in real Excel 365 COM (`Shapes=0`, `HasRichDataType=True`, `errs=0`) + visual PDF checks + `62/62` Rust tests + `tsc`/`vite build`. |
+| **Coco** (`coordinator`) | Gemini Neon (High) | Coordinator: analyzed Excel 365 Place-in-Cell vs Place-over-Cells screenshots, orchestrated lean 2-worker swarm (`Felix` + `Betty`), monitored quota, gated final approval, updated this log. |
+| **Betty** (`betty`) | Gemini Helium (High) | Phase 1: extracted byte-accurate Excel 365 (`16.0.20625`) RichData OOXML blueprint (`xl/metadata.xml`, `xl/richData/richValueRel.xml`, `rdrichvalue.xml`, `rdrichvaluestructure.xml`, `rdRichValueTypes.xml`, `<c t="e" vm="N"><v>#VALUE!</v></c>`). Phase 2: caught real-world Wave 2 → Wave 3 bug where Excel 365 renumbers `<Relationship Id="rIdLogoDrawing">` to `Id="rId1"` on resave; verified Felix's fix **100% PASS** across all 5 scenarios × all 5 Claim sheets + Quotation in real Excel 365 COM (`Shapes=0`, `HasRichDataType=True`, `errs=0`) + visual PDF checks + `62/62` Rust tests + `tsc`/`vite build`. |
 | **Felix** (`felix`) | Gemini Neon (High) | Upgraded `excel.rs` (`sync_template_logos_smart` + `save_workbook_images_ooxml`) to emit native Excel 365 "Place in Cell" RichData OOXML and scan all drawing rels regardless of Excel-renumbered `rel_id`; upgraded `xlsx_studio.rs` & `gridcraft_engine.rs` to parse/save both `"in_cell"` and `"over_cells"` images with `0` Formula Audit errors; upgraded `GridCraftView.tsx` to render both modes, paste images (`Ctrl+V` / `Insert -> Picture`), show Formula Bar picture chip, and display Excel-style floating **`Place in Cell` / `Place over Cells`** toggle buttons. |
 
 ### Durable Invariants Recorded
@@ -134,20 +134,20 @@ Use this concise format when handing work across agents or models:
 
 ---
 
-## 2027-01-01 — FerroDesk `v1.3.0` Release Packaging, Template Scrub & GitHub Publish (`Coco`, `Felix`, `docs-git-publisher`, `Bety`)
+## 2027-01-01 — FerroDesk `v1.3.0` Release Packaging, Template Scrub & GitHub Publish (`Coco`, `Felix`, `Linus`, `Betty`)
 
 | Agent | Model Policy | Role / Outcome |
 | :--- | :--- | :--- |
 | **Coco** (`coordinator`) | Gemini Neon (High) | Orchestrated `v1.3.0` milestone bump, gated final zero-credential/PII audit, committed, tagged `v1.3.0`, pushed to `ADMiNZ17/FerroDesk`, and published GitHub Release `v1.3.0` with both executables + `SHA256SUMS.txt`. |
-| **docs-git-publisher** | Gemini Helium (Medium) | Updated all Markdown guides, `CHANGELOG.md`, `docs/releases/v1.3.0.md`, `versions.json`, `versions.ts`, and GitHub Pages (`docs/index.html`, `docs/app.js`) to `v1.3.0` (`0` PII hits). |
+| **Linus** (`linus`) | Gemini Helium (Medium) | Updated all Markdown guides, `CHANGELOG.md`, `docs/releases/v1.3.0.md`, `versions.json`, `versions.ts`, and GitHub Pages (`docs/index.html`, `docs/app.js`) to `v1.3.0` (`0` PII hits). |
 | **Felix** (`felix`) | Gemini Neon (High) | Backed up local templates to gitignored `temp/user_local_templates_backup/`, scrubbed all 6 tracked `Templete/*.xlsx` (`assets=0`, `pii_hits=0`), added `Logo Pasted here` logo-box detection in `excel.rs`, bumped versions to `1.3.0`, compiled two-mode `Uninstall.exe` (`78.6 KB`) via NSIS-3.13, built dual-framework `Ferrodesk_installation.exe` (`105.83 MB`) + `Ferrodesk-temporary.exe` (`117.65 MB`) + `SHA256SUMS.txt` (`62/62` Rust tests, `tsc` + `vite build` clean). |
-| **Bety** (`bety`) | Gemini Helium (High) | Verified strict Zero-Credential / Zero-PII gate across 111 non-ignored files + all 6 unpacked templates + both PE binaries & SHA-256 checksums (`100% PASS`). |
+| **Betty** (`betty`) | Gemini Helium (High) | Verified strict Zero-Credential / Zero-PII gate across 111 non-ignored files + all 6 unpacked templates + both PE binaries & SHA-256 checksums (`100% PASS`). |
 
 ---
 
-## 2027-01-01 (Afternoon) — FerroDesk `v1.3.1` Patch (Embedded Blank Templates for Standalone `Ferrodesk-temporary.exe`) (`Coco`, `Felix`, `Bety`)
+## 2027-01-01 (Afternoon) — FerroDesk `v1.3.1` Patch (Embedded Blank Templates for Standalone `Ferrodesk-temporary.exe`) (`Coco`, `Felix`, `Betty`)
 
-- **Roles:** **Coco** (Coordinator — triaged fresh-device `1/6 Linked` portable bug & published `v1.3.1`), **Felix** (Engineer — embedded 5 clean blank templates via `include_bytes!`, upgrade auto-sync & `Restore Missing Templates` UI), **Bety** (Beta Tester — verified zero-PII ZIP guard, isolated 6/6 fresh portable seeding & release binaries).
+- **Roles:** **Coco** (Coordinator — triaged fresh-device `1/6 Linked` portable bug & published `v1.3.1`), **Felix** (Engineer — embedded 5 clean blank templates via `include_bytes!`, upgrade auto-sync & `Restore Missing Templates` UI), **Betty** (Beta Tester — verified zero-PII ZIP guard, isolated 6/6 fresh portable seeding & release binaries).
 - **Root Cause Fixed:** Standalone `Ferrodesk-temporary.exe` (`v1.3.0`) on a fresh device showed `1/6 Linked` because only `Claim_Form_Template.xlsx` was generated in Rust while the other 5 templates were copied exclusively from adjacent NSIS installer `templates/` folders.
 - **Durable Fix (`workspace.rs`, `company.rs`, `commands.rs`, `lib.rs`, `FilingsView.tsx`, `tauri.ts`):**
   - Embedded all 5 clean, zero-PII blank master templates (~71 KB total) directly into the Rust binary via `include_bytes!` (`EMBEDDED_MASTER_TEMPLATES`).
@@ -157,13 +157,13 @@ Use this concise format when handing work across agents or models:
 
 ---
 
-## 2027-01-01 (Evening) — FerroDesk `v1.3.2` Patch (All-6 Template Logo Auto-Placement & Standardized `COMPANY LOGO` Boxes) (`Coco`, `Felix`, `Bety`)
+## 2027-01-01 (Evening) — FerroDesk `v1.3.2` Patch (All-6 Template Logo Auto-Placement & Standardized `COMPANY LOGO` Boxes) (`Coco`, `Felix`, `Betty`)
 
 | Agent | Role / Outcome |
 | :--- | :--- |
 | **Coco** (`coordinator`) | Coordinator: diagnosed missing logo placement on `Invoice_Template.xlsx` and `Local_Order_Template.xlsx`, applied structural `D3:E6`/`A1:B4`/`A1:B3` logo-box fallback in `excel.rs` + standardized all 5 business templates to `"COMPANY LOGO"` (`7631038`, 65/65 Rust tests + Excel 365 COM open checks), orchestrated `v1.3.2` release packaging & publish. |
 | **Felix** (`felix`) | Engineer: bumped versions `1.3.1` → `1.3.2` across `package.json`, `Cargo.toml`, `tauri.conf.json`, `hooks.nsh`, and `workspace.rs`; updated `versions.ts`, `versions.json`, `docs/releases/v1.3.2.md`, `docs/releases/README.md`, `CHANGELOG.md`, `README.md`, `docs/index.html`, `docs/app.js`, and this log; verified `tsc`/`vite build` + `65/65` Rust tests; compiled dual-framework `Ferrodesk_installation.exe` & `Ferrodesk-temporary.exe` + `SHA256SUMS.txt` under `temp/release_v1.3.2/`. |
-| **Bety** (`bety`) | Beta Tester: runs Final Pre-Publish Gate for `v1.3.2` verifying all 6 clean standardized `COMPANY LOGO` templates (`0` assets, `0` PII), `1.3.2` version parity across all files, valid `MZ` PE binaries & matching `SHA256SUMS.txt`, and `0` secrets/PII across git-tracked files. |
+| **Betty** (`betty`) | Beta Tester: runs Final Pre-Publish Gate for `v1.3.2` verifying all 6 clean standardized `COMPANY LOGO` templates (`0` assets, `0` PII), `1.3.2` version parity across all files, valid `MZ` PE binaries & matching `SHA256SUMS.txt`, and `0` secrets/PII across git-tracked files. |
 
 ### Durable Fixes & Invariants Recorded (`v1.3.2`)
 - **Structural Empty Logo-Box Fallback (`excel.rs::find_company_logo_cell_in_sheet`):** Never rely solely on placeholder text (`"COMPANY LOGO"` / `"Logo Pasted here"`) — fall back to detecting empty merged `D3:E6` (QT/INV/LO/SO) and `A1:B4`/`A1:B3` (Claim Form) header logo boxes so both freshly seeded and existing user templates reliably receive native Excel 365 `"Place in Cell"` RichData logos.
@@ -173,39 +173,39 @@ Use this concise format when handing work across agents or models:
 
 ## Official FerroDesk Swarm Agent Roster (27 Named Agents)
 
-Future `/swarm` sessions should reuse these official persona names when assigning or referring to roles.
+Future `/swarm` sessions automatically spawn workers using these exact lowercase **Swarm IDs** (enforced by `.agent/rules/swarm_roster.md`). `coordinator` (**Coco**) and `monitor` (**Beepy**) are harness-reserved IDs.
 
 ### Core Command & Previously Named Squad (5)
-| Original ID | Official Name | Role |
+| Official Name | Swarm ID | Role |
 | :--- | :--- | :--- |
-| `coordinator` | **Coco** | Co-Coordinator (your right-hand swarm conductor) |
-| `bety` | **Betty** | Beta Tester & real Excel 365 COM parity verifier |
-| `felix` | **Felix** | Fix-It Felix — bug fixes & full-stack UI/UX engineer |
-| `svg-logo-craft` | **Victor** | Vector graphics & SVG logo craft |
-| `weather-api` | **WeatherBoy** | Live location, time & weather API scout |
+| **Coco** | `coordinator` *(reserved)* | Co-Coordinator (your right-hand swarm conductor) |
+| **Betty** | `betty` | Beta Tester & real Excel 365 COM parity verifier |
+| **Felix** | `felix` | Fix-It Felix — bug fixes & full-stack UI/UX engineer |
+| **Victor** | `victor` | Vector graphics & SVG logo craft |
+| **WeatherBoy** | `weatherboy` | Live location, time & weather API scout |
 
 ### Extended Named Squad (22)
-| # | Original ID | Official Name | Role |
+| # | Official Name | Swarm ID | Role |
 | :--- | :--- | :--- | :--- |
-| 1 | `monitor` | **Beepy** *(AFK-Bot)* | Stall monitor — watches the board & pokes AFK agents |
-| 2 | `docs-git-publisher` | **Linus** | Markdown docs, changelogs, GitHub Pages & release notes |
-| 3 | `installer-hw-backend` | **Clank** | Windows NSIS installer, 2-mode uninstaller & hardware probe |
-| 4 | `onboarding-ux` | **Marques** | Splash screen, 4-step Company Setup wizard & What's New UI |
-| 5 | `excel-a4-architect` | **Origami** | Hybrid A4 Excel layout, logo boxes & overflow Claim Form architect |
-| 6 | `gridcraft-ui-craft` | **Grizz** | GridCraft Studio 9-tab Ribbon, canvas & Zoom UI crafter |
-| 7 | `pdf-loop-tester` | **Dr.Strange** | Time-loop sample-fill → Excel COM PDF → visual page tester |
-| 8 | `qa-excel-format` | **Monika** | Strict read-only Excel XML, styles, formulas & A4 PDF auditor |
-| 9 | `qa-elvira-parity` | **Sherlock** | Claim Form business-field parity & Zero-PII forensic detective |
-| 10 | `qa-verifier` | **OSHA** | Build, Cargo feature matrix, NSIS & pre-GitHub safety gate |
-| 11 | `xlsx-company-backend` | **Rusty** | Pure-Rust OOXML ZIP/XML & Company Setup template backend |
-| 12 | `xlsx-studio-ux` | **Tabby** | Original Hybrid XLSX Studio multi-sheet grid frontend pioneer |
-| 13 | `formula-engine` | **Cortana** | Pure-Rust 55+ Excel formula evaluator & cross-sheet recalc engine |
-| 14 | `claim-sync` | **Link** | Two-way Expense Claims ↔ Document Filings live sync & mileage rate |
-| 15 | `amd-release-builder` | **Lisa** | AMD Hardware Edition (`v0.1.0`) release binary builder |
-| 16 | `glass-ui` | **Crystal** | Curved glossy glass shell, window tints & 5 ceiling studio downlights |
-| 17 | `non-it-ux` | **Normy** | Full Non-IT Clean Mode & everyday plain-English UX |
-| 18 | `scene-gen` | **Scene** | Morning / Day / Evening / Night city skyline scenery generator |
-| 19 | `weather-fx` | **Tenki** | Live raindrops, rolling clouds & thunder FX (WeatherBoy's partner) |
-| 20 | `biz-advice` | **Jamal Brooke** | SME business advice & everyday operations FAQ researcher |
-| 21 | `car-api` | **Piston** | Automotive websites, vehicle pricing & spec API researcher |
-| 22 | `market-api` | **Stonks** | Live market value, FX currency rates & financial API researcher |
+| 1 | **Beepy** *(AFK-Bot)* | `monitor` *(reserved)* | Stall monitor — watches the board & pokes AFK agents |
+| 2 | **Linus** | `linus` | Markdown docs, changelogs, GitHub Pages & release notes |
+| 3 | **Clank** | `clank` | Windows NSIS installer, 2-mode uninstaller & hardware probe |
+| 4 | **Marques** | `marques` | Splash screen, 4-step Company Setup wizard & What's New UI |
+| 5 | **Origami** | `origami` | Hybrid A4 Excel layout, logo boxes & overflow Claim Form architect |
+| 6 | **Grizz** | `grizz` | GridCraft Studio 9-tab Ribbon, canvas & Zoom UI crafter |
+| 7 | **Dr.Strange** | `dr-strange` | Time-loop sample-fill → Excel COM PDF → visual page tester |
+| 8 | **Monika** | `monika` | Strict read-only Excel XML, styles, formulas & A4 PDF auditor |
+| 9 | **Sherlock** | `sherlock` | Claim Form business-field parity & Zero-PII forensic detective |
+| 10 | **OSHA** | `osha` | Build, Cargo feature matrix, NSIS & pre-GitHub safety gate |
+| 11 | **Rusty** | `rusty` | Pure-Rust OOXML ZIP/XML & Company Setup template backend |
+| 12 | **Tabby** | `tabby` | Original Hybrid XLSX Studio multi-sheet grid frontend pioneer |
+| 13 | **Cortana** | `cortana` | Pure-Rust 55+ Excel formula evaluator & cross-sheet recalc engine |
+| 14 | **Link** | `link` | Two-way Expense Claims ↔ Document Filings live sync & mileage rate |
+| 15 | **Lisa** | `lisa` | AMD Hardware Edition (`v0.1.0`) release binary builder |
+| 16 | **Crystal** | `crystal` | Curved glossy glass shell, window tints & 5 ceiling studio downlights |
+| 17 | **Normy** | `normy` | Full Non-IT Clean Mode & everyday plain-English UX |
+| 18 | **Scene** | `scene` | Morning / Day / Evening / Night city skyline scenery generator |
+| 19 | **Tenki** | `tenki` | Live raindrops, rolling clouds & thunder FX (WeatherBoy's partner) |
+| 20 | **Jamal Brooke** | `jamal-brooke` | SME business advice & everyday operations FAQ researcher |
+| 21 | **Piston** | `piston` | Automotive websites, vehicle pricing & spec API researcher |
+| 22 | **Stonks** | `stonks` | Live market value, FX currency rates & financial API researcher |
