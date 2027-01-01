@@ -145,14 +145,29 @@ Use this concise format when handing work across agents or models:
 
 ---
 
-## 2027-01-01 (Afternoon) — FerroDesk `v1.3.1` Patch (Embedded Blank Templates for Standalone `Ferrodesk-temporary.exe`)
+## 2027-01-01 (Afternoon) — FerroDesk `v1.3.1` Patch (Embedded Blank Templates for Standalone `Ferrodesk-temporary.exe`) (`Coco`, `Felix`, `Bety`)
 
+- **Roles:** **Coco** (Coordinator — triaged fresh-device `1/6 Linked` portable bug & published `v1.3.1`), **Felix** (Engineer — embedded 5 clean blank templates via `include_bytes!`, upgrade auto-sync & `Restore Missing Templates` UI), **Bety** (Beta Tester — verified zero-PII ZIP guard, isolated 6/6 fresh portable seeding & release binaries).
 - **Root Cause Fixed:** Standalone `Ferrodesk-temporary.exe` (`v1.3.0`) on a fresh device showed `1/6 Linked` because only `Claim_Form_Template.xlsx` was generated in Rust while the other 5 templates were copied exclusively from adjacent NSIS installer `templates/` folders.
 - **Durable Fix (`workspace.rs`, `company.rs`, `commands.rs`, `lib.rs`, `FilingsView.tsx`, `tauri.ts`):**
   - Embedded all 5 clean, zero-PII blank master templates (~71 KB total) directly into the Rust binary via `include_bytes!` (`EMBEDDED_MASTER_TEMPLATES`).
   - `ensure_all_master_templates()` seeds all 6/6 non-destructively (adjacent installer folder first, embedded fallback second, `Claim_Form_Template.xlsx` generated third) and triggers `company::sync_all_templates_company_and_logos()` on startup when `setup_completed == true`.
   - Added `restore_missing_templates` IPC command + 1-click amber **Restore Missing Templates** button in Business Filings whenever any template is missing.
   - Added compile-time ZIP/zero-PII/zero-asset guard unit test (`test_embedded_master_templates_are_valid_zips_and_zero_pii`) and isolated 6/6 fresh portable seeding test.
+
+---
+
+## 2027-01-01 (Evening) — FerroDesk `v1.3.2` Patch (All-6 Template Logo Auto-Placement & Standardized `COMPANY LOGO` Boxes) (`Coco`, `Felix`, `Bety`)
+
+| Agent | Role / Outcome |
+| :--- | :--- |
+| **Coco** (`coordinator`) | Coordinator: diagnosed missing logo placement on `Invoice_Template.xlsx` and `Local_Order_Template.xlsx`, applied structural `D3:E6`/`A1:B4`/`A1:B3` logo-box fallback in `excel.rs` + standardized all 5 business templates to `"COMPANY LOGO"` (`7631038`, 65/65 Rust tests + Excel 365 COM open checks), orchestrated `v1.3.2` release packaging & publish. |
+| **Felix** (`felix`) | Engineer: bumped versions `1.3.1` → `1.3.2` across `package.json`, `Cargo.toml`, `tauri.conf.json`, `hooks.nsh`, and `workspace.rs`; updated `versions.ts`, `versions.json`, `docs/releases/v1.3.2.md`, `docs/releases/README.md`, `CHANGELOG.md`, `README.md`, `docs/index.html`, `docs/app.js`, and this log; verified `tsc`/`vite build` + `65/65` Rust tests; compiled dual-framework `Ferrodesk_installation.exe` & `Ferrodesk-temporary.exe` + `SHA256SUMS.txt` under `temp/release_v1.3.2/`. |
+| **Bety** (`bety`) | Beta Tester: runs Final Pre-Publish Gate for `v1.3.2` verifying all 6 clean standardized `COMPANY LOGO` templates (`0` assets, `0` PII), `1.3.2` version parity across all files, valid `MZ` PE binaries & matching `SHA256SUMS.txt`, and `0` secrets/PII across git-tracked files. |
+
+### Durable Fixes & Invariants Recorded (`v1.3.2`)
+- **Structural Empty Logo-Box Fallback (`excel.rs::find_company_logo_cell_in_sheet`):** Never rely solely on placeholder text (`"COMPANY LOGO"` / `"Logo Pasted here"`) — fall back to detecting empty merged `D3:E6` (QT/INV/LO/SO) and `A1:B4`/`A1:B3` (Claim Form) header logo boxes so both freshly seeded and existing user templates reliably receive native Excel 365 `"Place in Cell"` RichData logos.
+- **Uniform Placeholder Invariant (`Templete/*.xlsx` & `sync_template_logos_smart`):** All 6 tracked & embedded master templates standardize their logo zone to `"COMPANY LOGO"`, and clearing/normalizing via `sync_template_logos_smart` always restores `"COMPANY LOGO"` cleanly.
 
 ---
 

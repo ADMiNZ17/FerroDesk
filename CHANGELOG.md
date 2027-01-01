@@ -18,6 +18,25 @@ Machine-readable release metadata is maintained in [docs/releases/versions.json]
 
 ---
 
+## [1.3.2] - 2027-01-01
+
+**Edition:** **All-6 Template Logo Auto-Placement & Standardized `COMPANY LOGO` Boxes** (`--no-default-features --features ai-lemonade,ai-cuda`)  
+**Download:** [FerroDesk v1.3.2 Release](https://github.com/ADMiNZ17/FerroDesk/releases/tag/v1.3.2) — **`Ferrodesk_installation.exe`** • **`Ferrodesk-temporary.exe`** • **`SHA256SUMS.txt`**
+
+### Frameworks / Integrations
+- Added structural fallback detection in `excel::find_company_logo_cell_in_sheet` (`src-tauri/src/excel.rs`) for empty merged `D3:E6` and `A1:B4`/`A1:B3` header logo boxes (alongside expanded placeholder text matching) so both fresh and existing user templates reliably receive native Excel 365 **"Place in Cell"** RichData logos.
+- Standardized `D3:E6` to `"COMPANY LOGO"` across all 5 clean, zero-PII business templates (`Invoice`, `Local Order`, `Quotation`, `Service Order Itemized`, `Service Order Package`) matching `Claim_Form_Template.xlsx`, automatically re-embedded into standalone `Ferrodesk-temporary.exe`.
+- Updated `sync_template_logos_smart` to always write `"COMPANY LOGO"` into detected logo boxes when clearing or normalizing templates, verified by new all-6 and empty-`D3:E6` regression tests (**65/65** Rust tests).
+
+### Major UI / UX
+- Uniform **`COMPANY LOGO`** placeholder across all 6 master templates when no company logo is uploaded.
+
+### Minor Fixes & QoS
+- Resolves `Invoice_Template.xlsx` and `Local_Order_Template.xlsx` skipping automatic logo placement when their merged `D3:E6` cell had no placeholder text.
+- Eliminates inconsistent placeholder casing (`"Logo Pasted here"` / `"Logo pasted here"`) while keeping all 6 master templates 100% zero-PII with 0 embedded media/drawings/RichData.
+
+---
+
 ## [1.3.1] - 2027-01-01
 
 **Edition:** **Embedded Blank Templates Patch (Portable 6/6 Fix)** (`--no-default-features --features ai-lemonade,ai-cuda`)  

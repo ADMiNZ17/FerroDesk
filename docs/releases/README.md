@@ -49,7 +49,8 @@ Keep entries ordered **newest first**:
 
 | Version | Focus | Notes |
 | :--- | :--- | :--- |
-| **`v1.3.1`** *(current)* | Embedded Blank Templates Patch | Embeds all 5 clean blank QT/INV/LO/SO templates (~71 KB) directly into the Rust binary (`include_bytes!`) so standalone `Ferrodesk-temporary.exe` seeds all 6/6 templates offline + upgrade auto-sync + 1-click Restore Missing Templates UI. |
+| **`v1.3.2`** *(current)* | All-6 Template Logo Auto-Placement Patch | Adds structural empty `D3:E6` & `A1:B4`/`A1:B3` logo-box fallback detection in `excel.rs`, always restores `"COMPANY LOGO"` on clear/normalize, and standardizes all 6 clean, zero-PII master templates (including embedded portable templates) to uniform `COMPANY LOGO` boxes. |
+| `v1.3.1` *(released)* | Embedded Blank Templates Patch | Embeds all 5 clean blank QT/INV/LO/SO templates (~71 KB) directly into the Rust binary (`include_bytes!`) so standalone `Ferrodesk-temporary.exe` seeds all 6/6 templates offline + upgrade auto-sync + 1-click Restore Missing Templates UI. |
 | `v1.3.0` *(released)* | GridCraft 90% Excel Parity & Overflow Claims | Dual AI (AMD + NVIDIA) binaries (`Ferrodesk_installation.exe` & `Ferrodesk-temporary.exe`) + GridCraft Studio (90%+ Excel parity, native RichData `Place in Cell` / `Place over Cells` toggle) + Smart Dual-Logo engine + 6-sheet Hybrid A4 Overflow Claim Form & Filing sync. |
 | `v1.2.0` *(milestone)* | Claims, GridCraft & Warehouse Foundation | Expense Claims `claim_form.pdf` Auto-Tally, initial GridCraft Studio (MIT/Apache-2.0 attribution), and Full Warehouse Inventory (`Batch`, `Perishable` Mfg/Exp, `Serialized S/N`, photos). |
 | `v1.1.1` *(released)* | Dual-Framework Edition (AMD + NVIDIA) | Unified AMD Lemonade + NVIDIA CUDA (`ai-lemonade,ai-cuda`), streaming GGUF downloader, Python `cuda_worker`, Full Non-IT Clean Mode. |

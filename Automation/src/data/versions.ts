@@ -22,7 +22,7 @@ export interface ReleaseEntry {
   fixes_qos: string[];
 }
 
-export const CURRENT_APP_VERSION = "1.3.1";
+export const CURRENT_APP_VERSION = "1.3.2";
 
 export const VERSION_SCHEME_FORMULA = "v[Framework].[MajorUI].[FixQoS]";
 
@@ -54,6 +54,30 @@ export const VERSION_SCHEME_LEGEND: VersionSchemeDigit[] = [
 ];
 
 export const APP_RELEASES: ReleaseEntry[] = [
+  {
+    version: "1.3.2",
+    date: "2027-01-01",
+    title:
+      "FerroDesk v1.3.2 — All-6 Template Logo Auto-Placement & Standardized COMPANY LOGO Boxes",
+    stage:
+      "Patch Release — All-6 Template Logo Auto-Placement (Dual-Framework AMD + NVIDIA)",
+    status: "released",
+    summary:
+      "Fixes Invoice and Local Order templates skipping automatic logo placement when their merged D3:E6 box was blank, adds structural fallback detection for empty D3:E6 and A1:B4/A1:B3 logo boxes in excel.rs, and standardizes all 6 clean, zero-PII master templates (including embedded portable templates) to use uniform COMPANY LOGO boxes.",
+    frameworks: [
+      "Structural fallback detection in excel::find_company_logo_cell_in_sheet for empty merged D3:E6 and A1:B4/A1:B3 header logo boxes (alongside expanded placeholder text matching) so both fresh and existing user templates receive native Excel 365 \"Place in Cell\" RichData logos",
+      "Standardized D3:E6 to \"COMPANY LOGO\" across all 5 clean, zero-PII business templates (Invoice, Local Order, Quotation, Service Order Itemized, Service Order Package) matching Claim_Form_Template.xlsx — automatically re-embedded into standalone Ferrodesk-temporary.exe",
+      "Always writes \"COMPANY LOGO\" into detected logo boxes when clearing or normalizing templates via sync_template_logos_smart, verified by new all-6 & empty-D3:E6 regression tests (65/65 Rust tests)",
+    ],
+    ui_ux: [
+      "Consistent \"COMPANY LOGO\" placeholder across all 6 master templates (Quotation, Invoice, Local Order, Service Order Itemized, Service Order Package, and Expense Claim) when no company logo is uploaded",
+    ],
+    fixes_qos: [
+      "Resolves Invoice_Template.xlsx and Local_Order_Template.xlsx silently skipping logo placement when D3:E6 had no placeholder text",
+      "Resolves inconsistent casing (\"Logo Pasted here\" / \"Logo pasted here\") across Quotation and Service Order templates",
+      "All 6 master templates remain 100% zero-PII with 0 embedded media/drawings/RichData",
+    ],
+  },
   {
     version: "1.3.1",
     date: "2027-01-01",

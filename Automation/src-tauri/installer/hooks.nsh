@@ -1,5 +1,5 @@
 ; ============================================================================
-; FerroDesk v1.3.1 — Ethical Windows NSIS Installer Hooks
+; FerroDesk v1.3.2 — Ethical Windows NSIS Installer Hooks
 ; Publisher: ADMNZ (Windows installer metadata only)
 ; Included by Tauri v2 NSIS bundler via `bundle.windows.nsis.installerHooks`.
 ;

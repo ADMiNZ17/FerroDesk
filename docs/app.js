@@ -6,6 +6,7 @@
   const REPO_BRANCH = "main";
   const REPO_BASE = `https://github.com/${REPO_OWNER}/${REPO_NAME}`;
   const RAW_README_URL = `https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${REPO_BRANCH}/README.md`;
+  const RELEASE_V132_URL = `${REPO_BASE}/releases/tag/v1.3.2`;
   const RELEASE_V131_URL = `${REPO_BASE}/releases/tag/v1.3.1`;
   const RELEASE_V130_URL = `${REPO_BASE}/releases/tag/v1.3.0`;
   const RELEASE_V120_URL = `${REPO_BASE}/releases/tag/v1.2.0`;
@@ -17,6 +18,28 @@
      Embedded Offline Fallbacks
      ------------------------------------------------------------------------ */
   const FALLBACK_RELEASES = [
+    {
+      version: "1.3.2",
+      date: "2027-01-01",
+      edition: "All-6 Template Logo Auto-Placement & Standardized COMPANY LOGO Boxes",
+      download_url: RELEASE_V132_URL,
+      title:
+        "FerroDesk v1.3.2 — All-6 Template Logo Auto-Placement & Standardized COMPANY LOGO Boxes",
+      stage:
+        "Patch Release — All-6 Template Logo Auto-Placement (Dual-Framework AMD + NVIDIA)",
+      frameworks: [
+        "Structural fallback detection in excel::find_company_logo_cell_in_sheet for empty merged D3:E6 and A1:B4/A1:B3 header logo boxes so both fresh and existing user templates receive native Excel 365 \"Place in Cell\" RichData logos",
+        "Standardized D3:E6 to \"COMPANY LOGO\" across all 5 clean, zero-PII business templates (Invoice, Local Order, Quotation, Service Order Itemized, Service Order Package) matching Claim_Form_Template.xlsx — automatically re-embedded into standalone Ferrodesk-temporary.exe",
+        "Always writes \"COMPANY LOGO\" into detected logo boxes on clear/normalize via sync_template_logos_smart (65/65 Rust tests)",
+      ],
+      ui_ux: [
+        "Consistent \"COMPANY LOGO\" placeholder across all 6 master templates when no company logo is uploaded",
+      ],
+      fixes_qos: [
+        "Resolves Invoice_Template.xlsx and Local_Order_Template.xlsx skipping logo placement when D3:E6 had no placeholder text",
+        "Resolves inconsistent casing (\"Logo Pasted here\" / \"Logo pasted here\") while keeping all 6 master templates 100% zero-PII",
+      ],
+    },
     {
       version: "1.3.1",
       date: "2027-01-01",
@@ -143,15 +166,15 @@
     },
   ];
 
-  const FALLBACK_README_MD = `# FerroDesk — Business Automation Suite (v1.3.1 Dual-Framework AMD + NVIDIA)
+  const FALLBACK_README_MD = `# FerroDesk — Business Automation Suite (v1.3.2 Dual-Framework AMD + NVIDIA)
 
-> Offline-first Windows desktop business automation built with **Rust**, **Tauri v2**, **React 19**, **SQLite WAL**, pure-Rust **OOXML**, **GridCraft** (MIT/Apache-2.0), and modular **Edge AI** (AMD Lemonade + NVIDIA CUDA live in v1.3.1).
+> Offline-first Windows desktop business automation built with **Rust**, **Tauri v2**, **React 19**, **SQLite WAL**, pure-Rust **OOXML**, **GridCraft** (MIT/Apache-2.0), and modular **Edge AI** (AMD Lemonade + NVIDIA CUDA live in v1.3.2).
 
 ## Quick Links
-- **Download Installer (\`Ferrodesk_installation.exe\`):** [v1.3.1 Installer](${REPO_BASE}/releases/download/v1.3.1/Ferrodesk_installation.exe)
-- **Download Portable (\`Ferrodesk-temporary.exe\`):** [v1.3.1 Portable](${REPO_BASE}/releases/download/v1.3.1/Ferrodesk-temporary.exe)
-- **Verify Checksums (\`SHA256SUMS.txt\`):** [v1.3.1 Checksums](${REPO_BASE}/releases/download/v1.3.1/SHA256SUMS.txt)
-- **Release Notes:** [GitHub Release v1.3.1](${RELEASE_V131_URL}) • [v1.3.0](${RELEASE_V130_URL}) • [v1.2.0](${RELEASE_V120_URL}) • [v1.1.1](${RELEASE_V111_URL}) • [v0.1.0](${RELEASE_V010_URL})
+- **Download Installer (\`Ferrodesk_installation.exe\`):** [v1.3.2 Installer](${REPO_BASE}/releases/download/v1.3.2/Ferrodesk_installation.exe)
+- **Download Portable (\`Ferrodesk-temporary.exe\`):** [v1.3.2 Portable](${REPO_BASE}/releases/download/v1.3.2/Ferrodesk-temporary.exe)
+- **Verify Checksums (\`SHA256SUMS.txt\`):** [v1.3.2 Checksums](${REPO_BASE}/releases/download/v1.3.2/SHA256SUMS.txt)
+- **Release Notes:** [GitHub Release v1.3.2](${RELEASE_V132_URL}) • [v1.3.1](${RELEASE_V131_URL}) • [v1.3.0](${RELEASE_V130_URL}) • [v1.2.0](${RELEASE_V120_URL}) • [v1.1.1](${RELEASE_V111_URL}) • [v0.1.0](${RELEASE_V010_URL})
 - **Source Repository:** [github.com/${REPO_OWNER}/${REPO_NAME}](${REPO_BASE})
 - **Edit This README:** [Modify README.md on GitHub](${REPO_BASE}/edit/${REPO_BRANCH}/README.md)
 

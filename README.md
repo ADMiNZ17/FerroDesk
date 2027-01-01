@@ -1,6 +1,6 @@
 # FerroDesk
 
-[![Version](https://img.shields.io/badge/version-v1.3.1-0ea5e9?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v1.3.2-0ea5e9?style=flat-square)](CHANGELOG.md)
 [![Rust + Tauri v2](https://img.shields.io/badge/Rust_%2B_Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=white)](https://v2.tauri.app/)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
 [![Local-First SQLite WAL](https://img.shields.io/badge/SQLite-WAL_Mode-003B57?style=flat-square&logo=sqlite&logoColor=white)](https://www.sqlite.org/wal.html)
@@ -16,13 +16,14 @@
 | Resource | Link | Notes |
 | :--- | :--- | :--- |
 | **Interactive GitHub Pages Portal** | [adminz17.github.io/FerroDesk](https://adminz17.github.io/FerroDesk/) | Download hub, multi-version "What's New", source explorer & learning guide |
-| **Latest Release — `v1.3.1` (AMD + NVIDIA)** | [Releases / v1.3.1](https://github.com/ADMiNZ17/FerroDesk/releases/tag/v1.3.1) | **Portable 6/6 template fix** • **`Ferrodesk_installation.exe`** • **`Ferrodesk-temporary.exe`** • `SHA256SUMS.txt` |
+| **Latest Release — `v1.3.2` (AMD + NVIDIA)** | [Releases / v1.3.2](https://github.com/ADMiNZ17/FerroDesk/releases/tag/v1.3.2) | **All-6 template logo placement & standardized `COMPANY LOGO` boxes** • **`Ferrodesk_installation.exe`** • **`Ferrodesk-temporary.exe`** • `SHA256SUMS.txt` |
+| **Previous Release — `v1.3.1` (AMD + NVIDIA)** | [Releases / v1.3.1](https://github.com/ADMiNZ17/FerroDesk/releases/tag/v1.3.1) | Portable 6/6 embedded blank templates & 1-click Restore Missing Templates |
 | **Previous Release — `v1.3.0` (AMD + NVIDIA)** | [Releases / v1.3.0](https://github.com/ADMiNZ17/FerroDesk/releases/tag/v1.3.0) | GridCraft 90% Excel parity, Place-in-Cell logos & Hybrid A4 Claims |
 | **Previous Release — `v1.1.1` (AMD + NVIDIA)** | [Releases / v1.1.1](https://github.com/ADMiNZ17/FerroDesk/releases/tag/v1.1.1) | Dual-Framework baseline with Full Non-IT Clean Mode |
 | **First Baseline — `v0.1.0` (AMD Edition)** | [Releases / v0.1.0](https://github.com/ADMiNZ17/FerroDesk/releases/tag/v0.1.0) | Initial AMD-only release (`--features ai-lemonade`) |
 | **Source Repository** | [github.com/ADMiNZ17/FerroDesk](https://github.com/ADMiNZ17/FerroDesk) | `git clone https://github.com/ADMiNZ17/FerroDesk.git` |
 
-> **Release Track Notice:** **`v1.3.0` (Dual-Framework AMD + NVIDIA)** is **LIVE** — shipping both **`Ferrodesk_installation.exe`** (ethical NSIS installer with 2-mode `Uninstall.exe`) and **`Ferrodesk-temporary.exe`** (standalone portable binary), built with `--no-default-features --features ai-lemonade,ai-cuda`. Delivers **GridCraft Spreadsheet Studio (90%+ Excel parity)** with native Excel 365 **"Place in Cell"** / **"Place over Cells"** image toggle, **Smart Dual-Logo aspect-ratio auto-placement**, the **6-sheet Hybrid A4 Overflow Claim Form & live Filing sync**, and the full **Warehouse & Stock Inventory** suite (`v1.2.0` foundation). Intel OpenVINO (`ai-openvino`) merges in `v2.0.0`.
+> **Release Track Notice:** **`v1.3.2` (Dual-Framework AMD + NVIDIA)** is **LIVE** — shipping both **`Ferrodesk_installation.exe`** (ethical NSIS installer with 2-mode `Uninstall.exe`) and **`Ferrodesk-temporary.exe`** (standalone portable binary with all 6/6 standardized blank `COMPANY LOGO` templates embedded offline), built with `--no-default-features --features ai-lemonade,ai-cuda`. Delivers **All-6 Template Logo Auto-Placement**, **GridCraft Spreadsheet Studio (90%+ Excel parity)** with native Excel 365 **"Place in Cell"** / **"Place over Cells"** image toggle, **Smart Dual-Logo aspect-ratio auto-placement**, the **6-sheet Hybrid A4 Overflow Claim Form & live Filing sync**, and the full **Warehouse & Stock Inventory** suite (`v1.2.0` foundation). Intel OpenVINO (`ai-openvino`) merges in `v2.0.0`.
 
 ---
 
@@ -30,7 +31,8 @@
 
 | Version | Stage | Frameworks / Integrations (`MAJOR`) | Major UI / UX (`MINOR`) | Minor Fix & QoS (`PATCH`) |
 | :--- | :--- | :--- | :--- | :--- |
-| **`v1.3.1`** *(current)* | Embedded Blank Templates Patch | `1` — Dual AI (AMD + NVIDIA) + **compile-time embedded 5 blank master templates (~71 KB)** | `3` — **1-click `Restore Missing Templates` button** in Business Filings | `1` — Fixes standalone `Ferrodesk-temporary.exe` `1/6` → **`6/6 Linked`**, upgrade auto-sync & zero-PII ZIP guard |
+| **`v1.3.2`** *(current)* | All-6 Template Logo Auto-Placement Patch | `1` — Dual AI (AMD + NVIDIA) + **structural empty `D3:E6` & `A1:B4`/`A1:B3` logo-box fallback** (`excel.rs`) + re-embedded standardized templates | `3` — Uniform **`COMPANY LOGO`** placeholder across all 6 master templates | `2` — Fixes Invoice & Local Order empty logo-box skipping, always restores `COMPANY LOGO` on clear/normalize (65/65 Rust tests) |
+| `v1.3.1` *(released)* | Embedded Blank Templates Patch | `1` — Dual AI (AMD + NVIDIA) + **compile-time embedded 5 blank master templates (~71 KB)** | `3` — **1-click `Restore Missing Templates` button** in Business Filings | `1` — Fixes standalone `Ferrodesk-temporary.exe` `1/6` → **`6/6 Linked`**, upgrade auto-sync & zero-PII ZIP guard |
 | `v1.3.0` *(released)* | GridCraft 90% Excel Parity & Overflow Claims | `1` — Dual AI (AMD + NVIDIA) + **GridCraft Rust Engine (55+ formulas)** + **6-sheet Hybrid A4 Overflow Claim Form** + **Native Excel 365 RichData `"Place in Cell"`** | `3` — **GridCraft Studio (90%+ Excel parity, image paste & toggle)**, **Smart Dual-Logo engine**, **Live Claim → Filing sync** | `0` — 0 audit errors on RichData cells, 6 clean blank templates, `Claims/` installer dir, 0% idle GPU |
 | `v1.2.0` *(milestone)* | Claims, GridCraft & Warehouse Foundation | `1` — Dual AI (AMD + NVIDIA) + `claim_form.pdf` parser + initial GridCraft engine | `2` — Expense Claims Auto-Tally, initial GridCraft Studio, **Warehouse & Stock Inventory** (`Batch` / `Perishable` / `S/N` / photos) | `0` — Legacy claim formula fixes, `/temp/` gitignored |
 | `v1.1.1` *(released)* | Dual-Framework Release | `1` — Unified **AMD Lemonade + NVIDIA CUDA** (`ai-lemonade,ai-cuda`) with `llama-server` auto-downloader, streaming GGUF models & Python `cuda_worker` | `1` — **Full Non-IT Clean Mode**, plain-English model badges, friendly Local AI Engine card, multi-GPU `?` tooltip & live synced model switcher | `1` — Fixed `\bNPU\b` regex false-positive, virtual GPU priority filtering, concise `RTX3080` tag & serialized IPC race fixes |

@@ -1169,7 +1169,7 @@ mod tests {
             assert!(!fresh_status.existing_data_detected);
             assert!(!fresh_status.setup_completed);
             assert!(!fresh_status.has_company_logo);
-            assert_eq!(fresh_status.app_version, "1.3.1");
+            assert_eq!(fresh_status.app_version, "1.3.2");
 
             crate::db::seed_demo_sample_data(&conn).unwrap();
         }
