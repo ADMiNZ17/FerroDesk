@@ -153,3 +153,44 @@ Use this concise format when handing work across agents or models:
   - `ensure_all_master_templates()` seeds all 6/6 non-destructively (adjacent installer folder first, embedded fallback second, `Claim_Form_Template.xlsx` generated third) and triggers `company::sync_all_templates_company_and_logos()` on startup when `setup_completed == true`.
   - Added `restore_missing_templates` IPC command + 1-click amber **Restore Missing Templates** button in Business Filings whenever any template is missing.
   - Added compile-time ZIP/zero-PII/zero-asset guard unit test (`test_embedded_master_templates_are_valid_zips_and_zero_pii`) and isolated 6/6 fresh portable seeding test.
+
+---
+
+## Official FerroDesk Swarm Agent Roster (27 Named Agents)
+
+Future `/swarm` sessions should reuse these official persona names when assigning or referring to roles.
+
+### Core Command & Previously Named Squad (5)
+| Original ID | Official Name | Role |
+| :--- | :--- | :--- |
+| `coordinator` | **Coco** | Co-Coordinator (your right-hand swarm conductor) |
+| `bety` | **Betty** | Beta Tester & real Excel 365 COM parity verifier |
+| `felix` | **Felix** | Fix-It Felix — bug fixes & full-stack UI/UX engineer |
+| `svg-logo-craft` | **Victor** | Vector graphics & SVG logo craft |
+| `weather-api` | **WeatherBoy** | Live location, time & weather API scout |
+
+### Extended Named Squad (22)
+| # | Original ID | Official Name | Role |
+| :--- | :--- | :--- | :--- |
+| 1 | `monitor` | **Beepy** *(AFK-Bot)* | Stall monitor — watches the board & pokes AFK agents |
+| 2 | `docs-git-publisher` | **Linus** | Markdown docs, changelogs, GitHub Pages & release notes |
+| 3 | `installer-hw-backend` | **Clank** | Windows NSIS installer, 2-mode uninstaller & hardware probe |
+| 4 | `onboarding-ux` | **Marques** | Splash screen, 4-step Company Setup wizard & What's New UI |
+| 5 | `excel-a4-architect` | **Origami** | Hybrid A4 Excel layout, logo boxes & overflow Claim Form architect |
+| 6 | `gridcraft-ui-craft` | **Grizz** | GridCraft Studio 9-tab Ribbon, canvas & Zoom UI crafter |
+| 7 | `pdf-loop-tester` | **Dr.Strange** | Time-loop sample-fill → Excel COM PDF → visual page tester |
+| 8 | `qa-excel-format` | **Monika** | Strict read-only Excel XML, styles, formulas & A4 PDF auditor |
+| 9 | `qa-elvira-parity` | **Sherlock** | Claim Form business-field parity & Zero-PII forensic detective |
+| 10 | `qa-verifier` | **OSHA** | Build, Cargo feature matrix, NSIS & pre-GitHub safety gate |
+| 11 | `xlsx-company-backend` | **Rusty** | Pure-Rust OOXML ZIP/XML & Company Setup template backend |
+| 12 | `xlsx-studio-ux` | **Tabby** | Original Hybrid XLSX Studio multi-sheet grid frontend pioneer |
+| 13 | `formula-engine` | **Cortana** | Pure-Rust 55+ Excel formula evaluator & cross-sheet recalc engine |
+| 14 | `claim-sync` | **Link** | Two-way Expense Claims ↔ Document Filings live sync & mileage rate |
+| 15 | `amd-release-builder` | **Lisa** | AMD Hardware Edition (`v0.1.0`) release binary builder |
+| 16 | `glass-ui` | **Crystal** | Curved glossy glass shell, window tints & 5 ceiling studio downlights |
+| 17 | `non-it-ux` | **Normy** | Full Non-IT Clean Mode & everyday plain-English UX |
+| 18 | `scene-gen` | **Scene** | Morning / Day / Evening / Night city skyline scenery generator |
+| 19 | `weather-fx` | **Tenki** | Live raindrops, rolling clouds & thunder FX (WeatherBoy's partner) |
+| 20 | `biz-advice` | **Jamal Brooke** | SME business advice & everyday operations FAQ researcher |
+| 21 | `car-api` | **Piston** | Automotive websites, vehicle pricing & spec API researcher |
+| 22 | `market-api` | **Stonks** | Live market value, FX currency rates & financial API researcher |

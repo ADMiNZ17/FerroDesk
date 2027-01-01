@@ -1183,8 +1183,34 @@ fn parse_sheet_merges(sheet_xml: &str) -> Vec<(u32, u32, u32, u32)> {
     merges
 }
 
-/// Finds a cell whose normalized text is strictly `"COMPANY LOGO"` (avoiding guide paragraphs
-/// like Misc & Purchases `C3` that mention the word "logo" inside prose).
+fn is_sheet_cell_empty(sheet_xml: &str, target_ref: &str) -> bool {
+    let needle = format!("r=\"{target_ref}\"");
+    let mut cursor = 0usize;
+    while let Some(pos) = sheet_xml[cursor..].find("<c ") {
+        let start = cursor + pos;
+        let Some(gt_rel) = sheet_xml[start..].find('>') else {
+            break;
+        };
+        let open_tag = &sheet_xml[start..start + gt_rel + 1];
+        if open_tag.contains(&needle) {
+            if open_tag.ends_with("/>") {
+                return true;
+            }
+            let body_start = start + gt_rel + 1;
+            let Some(close_rel) = sheet_xml[body_start..].find("</c>") else {
+                return true;
+            };
+            let body = &sheet_xml[body_start..body_start + close_rel];
+            return !body.contains("<v>") && !body.contains("<f") && !body.contains("<is>");
+        }
+        cursor = start + gt_rel + 1;
+    }
+    true
+}
+
+/// Finds a cell whose normalized text is strictly a company logo placeholder
+/// (avoiding guide paragraphs like Misc & Purchases `C3` that mention "logo" in prose),
+/// with structural fallbacks for empty merged `D3:E6`, `A1:B4`, or `A1:B3` logo boxes.
 fn find_company_logo_cell_in_sheet(
     sheet_xml: &str,
     sst: Option<&SharedStringsTable>,
@@ -1248,9 +1274,10 @@ fn find_company_logo_cell_in_sheet(
 
         if let Some(txt) = text_opt {
             let normalized: String = txt.split_whitespace().collect::<Vec<_>>().join(" ");
-            if normalized.eq_ignore_ascii_case("COMPANY LOGO")
-                || normalized.eq_ignore_ascii_case("LOGO PASTED HERE")
-            {
+            if matches!(
+                normalized.to_ascii_uppercase().as_str(),
+                "COMPANY LOGO" | "LOGO PASTED HERE" | "LOGO HERE" | "INSERT LOGO" | "YOUR LOGO"
+            ) {
                 if let Some(cell_ref) = extract_xml_attr(open_tag, "r") {
                     if let Some(coords) = parse_a1_cell(&cell_ref) {
                         return Some(coords);
@@ -1259,6 +1286,21 @@ fn find_company_logo_cell_in_sheet(
             }
         }
     }
+
+    // Structural fallback: recognize empty merged logo boxes so existing templates without
+    // placeholder text (e.g., Invoice_Template.xlsx / Local_Order_Template.xlsx D3:E6) still
+    // receive automatic logo placement cleanly.
+    let merges = parse_sheet_merges(sheet_xml);
+    if merges.contains(&(4, 3, 5, 6)) && is_sheet_cell_empty(sheet_xml, "D3") {
+        return Some((4, 3));
+    }
+    if (merges.contains(&(1, 1, 2, 4)) || merges.contains(&(1, 1, 2, 3)))
+        && is_sheet_cell_empty(sheet_xml, "A1")
+        && !is_sheet_cell_empty(sheet_xml, "C1")
+    {
+        return Some((1, 1));
+    }
+
     None
 }
 
@@ -2688,21 +2730,19 @@ pub fn sync_template_logos_smart(
                                 &format!("r:id=\"{rid}\""),
                             );
                         }
-                        if any_prior_logo {
-                            if let Some(ref mut sst) = sst_opt {
-                                next_sxml = replace_cell_string_preserving_style(
-                                    &next_sxml,
-                                    &origin_ref,
-                                    "COMPANY LOGO",
-                                    sst,
-                                );
-                            } else {
-                                next_sxml = set_cell_inline_text_preserving_style(
-                                    &next_sxml,
-                                    &origin_ref,
-                                    "COMPANY LOGO",
-                                );
-                            }
+                        if let Some(ref mut sst) = sst_opt {
+                            next_sxml = replace_cell_string_preserving_style(
+                                &next_sxml,
+                                &origin_ref,
+                                "COMPANY LOGO",
+                                sst,
+                            );
+                        } else {
+                            next_sxml = set_cell_inline_text_preserving_style(
+                                &next_sxml,
+                                &origin_ref,
+                                "COMPANY LOGO",
+                            );
                         }
                         sheet_xmls.insert(plan.sheet_path.clone(), next_sxml);
                     }
@@ -4137,6 +4177,121 @@ mod tests {
                 let mut sxml = String::new();
                 z.by_name(&format!("xl/worksheets/sheet{i}.xml")).unwrap().read_to_string(&mut sxml).unwrap();
                 assert!(sxml.contains("COMPANY LOGO"), "Sheet {i} must restore COMPANY LOGO");
+            }
+        }
+
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn test_all_six_master_templates_auto_place_logo_in_cell() {
+        let ssm_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap();
+        let src_dir = ssm_root.join("Templete");
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let tmp_dir = std::env::temp_dir().join(format!("ferrodesk_all6_logo_{ts}"));
+        fs::create_dir_all(&tmp_dir).unwrap();
+
+        let mut wide_png = TRANSPARENT_1X1_PNG.to_vec();
+        wide_png[16..20].copy_from_slice(&1949u32.to_be_bytes());
+        wide_png[20..24].copy_from_slice(&554u32.to_be_bytes());
+        let mut sq_png = TRANSPARENT_1X1_PNG.to_vec();
+        sq_png[16..20].copy_from_slice(&1024u32.to_be_bytes());
+        sq_png[20..24].copy_from_slice(&1024u32.to_be_bytes());
+
+        let land = LogoAsset {
+            variant: "landscape",
+            bytes: &wide_png,
+            width: 1949,
+            height: 554,
+            aspect_ratio: 1949.0 / 554.0,
+        };
+        let port = LogoAsset {
+            variant: "portrait",
+            bytes: &sq_png,
+            width: 1024,
+            height: 1024,
+            aspect_ratio: 1.0,
+        };
+
+        let templates = [
+            ("Claim_Form_Template.xlsx", 5, "A1:B4"),
+            ("Invoice_Template.xlsx", 1, "D3:E6"),
+            ("Local_Order_Template.xlsx", 1, "D3:E6"),
+            ("Quotation_Template.xlsx", 1, "D3:E6"),
+            ("Service_Order_Itemized_Template.xlsx", 1, "D3:E6"),
+            ("Service_Order_Package_Template.xlsx", 1, "D3:E6"),
+        ];
+
+        for (fname, expected_sheets, expected_box) in templates {
+            let copy_path = tmp_dir.join(fname);
+            fs::copy(src_dir.join(fname), &copy_path).unwrap();
+
+            let entry = sync_template_logos_smart(&copy_path, Some(&land), Some(&port))
+                .unwrap()
+                .unwrap_or_else(|| panic!("{fname} failed logo box detection!"));
+            assert_eq!(entry.sheets.len(), expected_sheets, "{fname} sheet count");
+            assert_eq!(entry.sheets[0].logo_box_ref, expected_box, "{fname} first box ref");
+
+            let mut z = ZipArchive::new(File::open(&copy_path).unwrap()).unwrap();
+            assert!(z.by_name("xl/metadata.xml").is_ok(), "{fname} missing metadata.xml");
+            assert!(z.by_name("xl/richData/rdrichvalue.xml").is_ok(), "{fname} missing rdrichvalue.xml");
+            assert!(z.by_name("xl/media/image1.png").is_ok(), "{fname} missing image1.png");
+            assert!(z.by_name("xl/drawings/drawing1.xml").is_err(), "{fname} must not emit floating drawing");
+
+            let mut s1 = String::new();
+            z.by_name("xl/worksheets/sheet1.xml").unwrap().read_to_string(&mut s1).unwrap();
+            assert!(s1.contains("vm=\"1\""), "{fname} sheet1 missing vm=\"1\"");
+            assert!(s1.contains("<v>#VALUE!</v>"), "{fname} sheet1 missing RichData sentinel");
+
+            if fname == "Claim_Form_Template.xlsx" {
+                for i in 2..=5 {
+                    let mut si = String::new();
+                    z.by_name(&format!("xl/worksheets/sheet{i}.xml"))
+                        .unwrap()
+                        .read_to_string(&mut si)
+                        .unwrap();
+                    assert!(si.contains("vm=\"2\""), "{fname} sheet{i} missing vm=\"2\"");
+                }
+            }
+        }
+
+        // Verify structural fallback when D3 is completely empty (<c r="D3" s="42"/>)
+        let inv_empty = tmp_dir.join("Invoice_Empty_D3.xlsx");
+        fs::copy(src_dir.join("Invoice_Template.xlsx"), &inv_empty).unwrap();
+        let cleared = sync_template_logos_smart(&inv_empty, None, None)
+            .unwrap()
+            .expect("Clearing empty D3:E6 Invoice should still detect D3:E6 via fallback");
+        assert_eq!(cleared.sheets.len(), 1);
+        assert_eq!(cleared.sheets[0].logo_box_ref, "D3:E6");
+        {
+            let mut z = ZipArchive::new(File::open(&inv_empty).unwrap()).unwrap();
+            let mut s1 = String::new();
+            z.by_name("xl/worksheets/sheet1.xml").unwrap().read_to_string(&mut s1).unwrap();
+            let mut sst_xml = String::new();
+            if let Ok(mut e) = z.by_name("xl/sharedStrings.xml") {
+                e.read_to_string(&mut sst_xml).unwrap();
+            }
+            assert!(
+                s1.contains("COMPANY LOGO") || sst_xml.contains("COMPANY LOGO"),
+                "Cleared D3:E6 must restore COMPANY LOGO (inline or sharedStrings)"
+            );
+        }
+
+        // Also test when user requested standardization of all 5 business templates in Templete/
+        if std::env::var("FERRODESK_STANDARDIZE_LOGO_PLACEHOLDERS").as_deref() == Ok("1") {
+            for (fname, _, _) in &templates[1..] {
+                let tpl_path = src_dir.join(fname);
+                let res = sync_template_logos_smart(&tpl_path, None, None)
+                    .unwrap()
+                    .unwrap_or_else(|| panic!("Standardize failed on {fname}"));
+                assert_eq!(res.chosen_variant, "none");
             }
         }
 
